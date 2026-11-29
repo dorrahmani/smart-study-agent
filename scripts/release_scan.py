@@ -64,6 +64,7 @@ PATTERNS = [
     ('long-hex',            r'(?<![0-9A-Za-z])(?:[0-9a-f]{32,}|[0-9A-F]{32,})(?![0-9A-Za-z])'),
     ('gpg-fingerprint',     r'(?<![0-9A-Za-z])[0-9A-F]{4}(?:\s?[0-9A-F]{4}){9}(?![0-9A-Za-z])'),
     ('ssh-fingerprint',     r'SHA256:[A-Za-z0-9+/]{43}'),
+    ('oci-ocid',            r'\bocid1\.[a-z0-9]+\.oc1\.[a-z0-9\-]*\.[a-z0-9]{20,}'),
     ('long-base64',         r'(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{60,}={0,2}(?![A-Za-z0-9+/_\-])'),
 ]
 

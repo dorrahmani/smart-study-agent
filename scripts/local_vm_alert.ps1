@@ -87,7 +87,9 @@ if ($reachable) {
             Write-Log "VM down for $($state.fail_count) checks - attempting auto-reboot via OCI CLI"
             Send-Telegram "VM is unreachable. Attempting auto-reboot via OCI API..."
 
-            $instanceId = 'ocid1.instance.oc1.il-jerusalem-1.anwxiljrduggmzaclrtaike7khfkxknlow5wthbr53zzu3tsbl2uj3lrxhla'
+            # Your instance's OCID (OCI console -> Compute -> Instances). Kept out of the code on purpose.
+            $instanceId = $env:SSA_OCI_INSTANCE_ID
+            if (-not $instanceId) { Write-Log 'SSA_OCI_INSTANCE_ID is not set - cannot auto-reboot'; return }
             $ociPath = "$env:APPDATA\Python\Python314\Scripts\oci.exe"
             $env:SUPPRESS_LABEL_WARNING = 'True'
 
