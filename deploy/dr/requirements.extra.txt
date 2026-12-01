@@ -1,0 +1,4 @@
+PyMuPDF==1.26.5
+anthropic==0.104.0
+gpsoauth==3.0.0
+pycryptodomex==3.24.2

@@ -82,3 +82,10 @@
 # OUTSIDE WhatsApp (email to the owner via the Gmail send token; ntfy push if NTFY_TOPIC is set in .env); once per incident + one "חזר" ("back").
 # Reads status.json + the bridge journal; no LLM; not wrapped on purpose (it is the alert).
 */5 * * * * cd /home/ubuntu/smart_study_agent && PYTHONIOENCODING=utf-8 timeout 120 venv/bin/python3 scripts/wa_bridge_watch.py >> /home/ubuntu/smart_study_agent/logs/wa_bridge_watch.log 2>&1
+# The nightly self-review (agent/self_review.py): 00:30 UTC = 02:30 Israel (winter). Deterministic checks + the optional
+# Gemini Pro SUBSCRIPTION critic (no paid API) → improvement backlog, replay cases, the morning line (sent by the next entry)
+30 0 * * * TZ=Asia/Jerusalem /home/ubuntu/smart_study_agent/scripts/run_with_alert.sh "Self Review" bash -c "cd /home/ubuntu/smart_study_agent && PYTHONIOENCODING=utf-8 timeout 1800 nice -n 15 ionice -c3 venv/bin/python3 -m agent.self_review run" >> /home/ubuntu/smart_study_agent/logs/self_review.log 2>&1
+# its morning line: once a day, at his good hour (agent/rhythm), 08:00-13:40 Israel; sends nothing when nothing is pending
+*/20 6-11 * * * TZ=Asia/Jerusalem cd /home/ubuntu/smart_study_agent && PYTHONIOENCODING=utf-8 timeout 120 venv/bin/python3 -m agent.self_review digest >> /home/ubuntu/smart_study_agent/logs/self_review.log 2>&1
+# Local search index (agent/local_search): incremental SQLite FTS5 re-index every 20 minutes, no model, no network
+7-59/20 * * * * cd /home/ubuntu/smart_study_agent && PYTHONIOENCODING=utf-8 timeout 900 nice -n 15 ionice -c3 venv/bin/python3 scripts/local_search_index.py >> /home/ubuntu/smart_study_agent/logs/local_search.log 2>&1

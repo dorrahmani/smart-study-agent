@@ -1,0 +1,60 @@
+# deploy/dr/apt-packages.txt — apt packages the system needs on a fresh Ubuntu 22.04 (from `apt-mark showmanual` on the
+# live VM, 20/11/2026, minus what the Oracle image ships anyway). python3.12 comes from the deadsnakes PPA and tailscale
+# from its own repo; scripts/dr/rebuild.sh adds both sources first. One package per line, # = comment.
+
+# build + python
+build-essential
+git
+curl
+ca-certificates
+gnupg
+software-properties-common
+libffi-dev
+python3-venv
+python3-dev
+python3-pip
+python3.12
+python3.12-venv
+python3.12-dev
+
+# media / documents
+ffmpeg
+poppler-utils
+libmagic1
+libreoffice-impress
+openjdk-21-jdk-headless
+
+# fonts (Hebrew PDFs + the headless browsers)
+culmus
+fonts-noto
+fonts-noto-color-emoji
+fonts-noto-cjk
+fonts-liberation
+fonts-freefont-ttf
+fonts-dejavu-core
+
+# headless browser + the VNC re-login helpers (scripts/vnc_*.sh)
+xvfb
+x11vnc
+fluxbox
+xfonts-scalable
+xfonts-cyrillic
+libnss3
+libgbm1
+libasound2
+
+# sync, backup, ops
+rclone
+rsync
+cron
+logrotate
+jq
+sqlite3
+bubblewrap
+
+# security (configured only on a new server, see install_map.tsv "security")
+ufw
+fail2ban
+openssh-server
+iptables-persistent
+tailscale

@@ -27,8 +27,19 @@ BACKUP_PATHS=(
 # PRIVATE key exists only on the owner's PC (see docs/RUNBOOK.md, "restore secrets").
 # Missing key → the backup FAILS (alert) instead of falling back to plaintext.
 BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"   # set in .env: your GPG key fingerprint (gpg --list-keys)
-SECRET_REPO_PATHS=(".env" "config/secrets" "config/gmail_token.pickle" "config/gcal_token.json" "config/wa_bridge.env" "data/wa_bridge")
-SECRET_HOME_PATHS=(".config/rclone/rclone.conf" ".notebooklm/profiles/default/storage_state.json" ".notebooklm/storage_state.json")
+SECRET_REPO_PATHS=(".env" "config/secrets" "config/gmail_token.pickle" "config/gcal_token.json" "config/wa_bridge.env" "data/wa_bridge"
+                   "config/tau_mail_token.json" "config/claude_agent.env")   # 20/11: the last two were never backed up
+SECRET_HOME_PATHS=(".config/rclone/rclone.conf" ".notebooklm/profiles/default/storage_state.json" ".notebooklm/storage_state.json"
+                   ".notebooklm/profiles/default/master_token.json" ".notebooklm/config.json")
+
+# ── Assistant state (20/11, disaster recovery): obligations, tasks, conversations, closed items, rhythm, contacts,
+# dedup/"already sent" stores… — none of it was backed up before, so a lost VM meant a bot with amnesia that re-sends
+# old announcements. Personal data of the owner and of people he talks to → encrypted like the secrets, never plaintext.
+# Big rebuildable indexes stay out (vault_index.*, *_index.json are rebuilt by their scripts).
+STATE_DIRS=("data/feedback" "data/mastery" "data/exam_plan" "data/exam_topics" "data/agent_docs" "data/claude_sessions"
+            "data/my_files" "data/topic_guides" "data/tutor_cache" "data/reference" "data/quizzes" "data/practice")
+STATE_CONFIG=("config/budget_caps.json" "config/api_budget.json" "config/approval_log.json" "config/reviewer_sent_log.json"
+              "config/recipients.json" "config/recipients_full.json" "config/sent_log.json" "config/notebooklm_notebooks.json")
 
 echo "[$(date '+%H:%M:%S')] === Daily backup to $REMOTE/$DATESTAMP ==="
 
@@ -83,6 +94,42 @@ else
   FAILED=$((FAILED + 1))
 fi
 rm -f "$SECRETS_OUT"
+
+# encrypted assistant-state bundle (same key, same rules as the secrets)
+STATE_OUT=$(mktemp /tmp/state_XXXXXX.tar.gz.gpg)
+rm -f "$STATE_OUT"
+state_items=()
+while IFS= read -r f; do state_items+=("$f"); done < <(find data -maxdepth 1 -type f \( -name '*.json' -o -name '*.jsonl' \) \
+    ! -name 'vault_index*' ! -name '*_index.json' ! -name '*.lock' | sort)
+for s in "${STATE_DIRS[@]}" "${STATE_CONFIG[@]}"; do [ -e "$s" ] && state_items+=("$s"); done
+echo "  🔐 assistant state (${#state_items[@]} items) → state.tar.gz.gpg"
+if [ "${#state_items[@]}" -gt 0 ] &&
+   tar -czf - -C "$REPO" "${state_items[@]}" |
+     gpg --batch --yes --trust-model always --encrypt --recipient "$BACKUP_GPG_RECIPIENT" -o "$STATE_OUT" &&
+   [ -s "$STATE_OUT" ] &&
+   rclone copyto "$STATE_OUT" "$REMOTE/$DATESTAMP/state.tar.gz.gpg" --quiet; then
+  :
+else
+  echo "    ⚠️  encrypted state backup FAILED"
+  FAILED=$((FAILED + 1))
+fi
+rm -f "$STATE_OUT"
+
+# the code itself (20/11, disaster recovery): the bare repo is the only copy of what is deployed, and the PC can be
+# behind it. One bundle at the remote's root (not per day — it carries the whole history anyway), verified first.
+GIT_DIR_BARE="$HOME/smart_study_agent.git"
+if [ -d "$GIT_DIR_BARE" ]; then
+  BUNDLE=$(mktemp /tmp/repo_XXXXXX.bundle); rm -f "$BUNDLE"
+  echo "  📦 code → repo.bundle"
+  if git --git-dir="$GIT_DIR_BARE" bundle create "$BUNDLE" --all --quiet 2>/dev/null &&
+     git --git-dir="$GIT_DIR_BARE" bundle verify --quiet "$BUNDLE" >/dev/null 2>&1 &&
+     rclone copyto "$BUNDLE" "$REMOTE/repo.bundle" --quiet; then
+    :
+  else
+    echo "    ⚠️  repo bundle FAILED"; FAILED=$((FAILED + 1))
+  fi
+  rm -f "$BUNDLE"
+fi
 
 # ── Cleanup: keep last 14 days of daily backups ───────────────────────────
 echo "[$(date '+%H:%M:%S')] Cleaning old backups (>14 days)..."

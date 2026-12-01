@@ -7,6 +7,9 @@
 WORK=/home/ubuntu/smart_study_agent
 GIT=/home/ubuntu/smart_study_agent.git
 LOG=$WORK/logs/deploy.log
+ZERO=0000000000000000000000000000000000000000
+# 21/11: one deploy at a time (a rollback must not race another push's checkout)
+exec 9>"$GIT/deploy.lock"; flock 9
 while read -r oldrev newrev ref; do
   [ "$ref" = "refs/heads/main" ] || continue
   echo "$(date -Is) deploy ${oldrev:0:7} -> ${newrev:0:7}" >> "$LOG"
@@ -15,6 +18,60 @@ while read -r oldrev newrev ref; do
   if ! (cd "$WORK" && venv/bin/python3 -c "import main, collectors.panopto_collector, generators.summarizer, utils.notify, agent.core, whatsapp.worker" >/dev/null 2>>"$LOG"); then
     echo "  ❌ SMOKE TEST FAILED — see $LOG. Roll back: git revert <sha> && git push vm" | tee -a "$LOG"
     exit 1
+  fi
+  # 21/11: ONE real Gemini call with the mind's full tool list BEFORE the services restart (scripts/live_smoke.py: the
+  # production tool list, no tool runs, no sends, ~$0.001). exit 1 = Gemini rejected the request (HTTP 400 on the schema)
+  # -> roll back to the last good revision; exit 2 / anything else = could not verify (5xx, quota, timeout) -> warn only.
+  # (20-21/11: a bad enum made every mind call fail for ~14 hours and the bot silently used the old path.)
+  SMOKE_TMP=$(mktemp)
+  (cd "$WORK" && timeout 120 venv/bin/python3 scripts/live_smoke.py > "$SMOKE_TMP" 2>&1); SMOKE_RC=$?
+  SMOKE_OUT=$(tail -n 1 "$SMOKE_TMP" | cut -c1-240); rm -f "$SMOKE_TMP"
+  T0=$(date +%s%N)
+  if [ "$SMOKE_RC" = "1" ]; then
+    echo "$(date -Is) LIVE SMOKE FAILED ${newrev:0:7}: $SMOKE_OUT" >> "$LOG"
+    GOOD=$(cat "$GIT/last_good_rev" 2>/dev/null)
+    case "$GOOD" in [0-9a-f]*) ;; *) GOOD="$oldrev" ;; esac
+    if [ "$GOOD" = "$ZERO" ] || [ "$GOOD" = "$newrev" ] || ! git --git-dir="$GIT" cat-file -e "$GOOD^{commit}" 2>/dev/null; then
+      echo "$(date -Is) no earlier revision to roll back to" >> "$LOG"
+    else
+      # move the ref back only if it is still ours (CAS); a newer push in flight keeps its own deploy + smoke and decides itself
+      if git --git-dir="$GIT" update-ref refs/heads/main "$GOOD" "$newrev" 2>>"$LOG"; then
+        git --git-dir="$GIT" --work-tree="$WORK" checkout -f main 2>>"$LOG"     # also removes files the bad commit added
+      else
+        echo "$(date -Is) main already moved past ${newrev:0:7}: leaving it to the newer deploy" >> "$LOG"
+        exit 1
+      fi
+      sudo systemctl restart dashboard.service smart-study-wa-worker.service 2>>"$LOG" || true
+      if git --git-dir="$GIT" diff --name-only "$GOOD" "$newrev" 2>/dev/null | grep -q '^whatsapp/bridge.py$'; then
+        sudo systemctl restart smart-study-wa-bridge.service 2>>"$LOG" || true
+      fi
+      T1=$(date +%s%N)
+      ELAPSED=$(( (T1 - T0) / 1000000 ))
+      ELAPSED="$((ELAPSED / 1000)).$(printf '%03d' $((ELAPSED % 1000)))"
+      echo "{\"bad\":\"$newrev\",\"good\":\"$GOOD\",\"ts\":\"$(date -Is)\",\"seconds\":\"$ELAPSED\"}" > "$WORK/data/deploy_rollback.json"
+      echo "$(date -Is) ROLLED BACK ${newrev:0:7} -> ${GOOD:0:7} in ${ELAPSED}s" >> "$LOG"
+      # data/deploy_alert_stub (a rehearsal switch, never in git) writes the alert to data/deploy_alert_stub.log instead of WhatsApp
+      (cd "$WORK" && SMOKE_WHY="$SMOKE_OUT" venv/bin/python3 -c "
+import os
+why = os.environ.get('SMOKE_WHY','')[:160]
+text = '⚠️ עדכון נכשל בבדיקה חיה וחזרתי לגרסה הקודמת: ' + why
+if os.path.exists('data/deploy_alert_stub'):
+    open('data/deploy_alert_stub.log', 'a', encoding='utf-8').write(text + '\n')
+else:
+    from utils import notify
+    notify.notify(text, key='deploy-rollback:${newrev:0:7}', priority='urgent')
+" >>"$LOG" 2>&1) || true
+      echo "  ❌ LIVE SMOKE FAILED — rolled back to ${GOOD:0:7} (${ELAPSED}s): $SMOKE_OUT" | tee -a "$LOG"
+      echo "  fix it, then merge and push again (main points at the last good revision now)"
+      exit 1
+    fi
+  elif [ "$SMOKE_RC" != "0" ]; then
+    echo "$(date -Is) live smoke not verified (rc=$SMOKE_RC): $SMOKE_OUT" >> "$LOG"
+    echo "  ⚠️ live Gemini smoke could not verify (not rolled back): $SMOKE_OUT"
+    echo "$newrev" > "$GIT/last_good_rev"
+  else
+    echo "  ✅ live Gemini smoke: $SMOKE_OUT"
+    echo "$newrev" > "$GIT/last_good_rev"
   fi
   # long-running services load code once at start — restart so they run the new version
   # (06/10/26: the WhatsApp worker was missing here — agent changes deployed but never ran until a manual restart)

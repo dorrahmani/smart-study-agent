@@ -1,0 +1,33 @@
+# deploy/dr/install_map.tsv — every file the VM needs OUTSIDE the git checkout, and where it lives (20/11/2026).
+# Read by scripts/dr/rebuild.sh (installs each one) and utils/infra_drift.py (nightly: live copy vs this repo copy).
+# Columns (TAB or spaces):  repo-path  live-path  mode  owner:group  flags
+#   flags: enable = `systemctl enable` this unit · unit/dropin = systemd file (daemon-reload) · security = sshd/fail2ban,
+#          applied on a new server only (never re-applied on a live one without --apply-security) · nodrift = not compared
+#          (the live copy is unreadable without sudo, and the drift check never uses sudo)
+# Not listed on purpose: smart-study-bot.service (Telegram, deleted 10/11), smart-study-wa-receiver.service (never
+# installed), deploy/systemd/hardening/hardening.conf for smart-study-bot (unit is disabled).
+# Secrets are never in this map or in deploy/: they come from the decrypted backup (docs/DISASTER_RECOVERY.md).
+
+deploy/systemd/dashboard.service                       /etc/systemd/system/dashboard.service                                  644  root:root  unit,enable
+deploy/systemd/hardening/hardening.conf                /etc/systemd/system/dashboard.service.d/hardening.conf                 644  root:root  dropin
+deploy/systemd/dropins/dashboard-nightly-restart.conf  /etc/systemd/system/dashboard.service.d/nightly-restart.conf           644  root:root  dropin
+deploy/systemd/smart-study-wa-worker.service           /etc/systemd/system/smart-study-wa-worker.service                      644  root:root  unit,enable
+deploy/systemd/smart-study-wa-bridge.service           /etc/systemd/system/smart-study-wa-bridge.service                      644  root:root  unit,enable
+deploy/systemd/hardening/smart-study-wa-bridge.conf    /etc/systemd/system/smart-study-wa-bridge.service.d/hardening.conf     644  root:root  dropin
+deploy/systemd/ollama.service                          /etc/systemd/system/ollama.service                                     644  root:root  unit,enable
+deploy/claude_agent/claudeagent-firewall.service       /etc/systemd/system/claudeagent-firewall.service                       644  root:root  unit,enable
+deploy/claude_agent/claudeagent-firewall.sh            /usr/local/sbin/claudeagent-firewall.sh                                755  root:root  file
+deploy/ssh/ssh-failsafe.service                        /etc/systemd/system/ssh-failsafe.service                               644  root:root  unit,enable
+deploy/ssh/ssh-failsafe.sh                             /usr/local/sbin/ssh-failsafe.sh                                        755  root:root  file
+deploy/ssh/00-hardening.conf                           /etc/ssh/sshd_config.d/00-hardening.conf                               644  root:root  security
+deploy/fail2ban/sshd-local.conf                        /etc/fail2ban/jail.d/sshd-local.conf                                   644  root:root  security
+deploy/logrotate/smart-study                           /etc/logrotate.d/smart-study                                           644  root:root  file
+deploy/hooks/pre-receive.sandboxed                     /home/ubuntu/smart_study_agent.git/hooks/pre-receive                   755  ubuntu:ubuntu  file
+deploy/hooks/pre-receive                               /home/ubuntu/smart_study_agent.git/hooks/pre-receive.ubuntu            755  ubuntu:ubuntu  file
+deploy/hooks/post-receive                              /home/ubuntu/smart_study_agent.git/hooks/post-receive                  755  ubuntu:ubuntu  file
+deploy/hooks/ssa-gate-run                              /usr/local/bin/ssa-gate-run                                            755  root:root  file
+deploy/gemini_agent/run_agy.sh                         /usr/local/bin/ssa-run-agy                                             755  root:root  file
+deploy/gemini_agent/run_gemini.sh                      /home/geminiagent/run_gemini.sh                                        750  root:geminiagent  file,nodrift
+deploy/gemini_agent/settings.json                      /home/geminiagent/.gemini/settings.json                                600  geminiagent:geminiagent  file,nodrift
+deploy/claude_agent/agent_job.sh                       /home/claudeagent/agent_job.sh                                         750  root:claudeagent  file,nodrift
+deploy/claude_agent/run_claude.sh                      /home/claudeagent/run_claude.sh                                        700  claudeagent:claudeagent  file,nodrift

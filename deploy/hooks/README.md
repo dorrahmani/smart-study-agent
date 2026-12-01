@@ -34,3 +34,19 @@ fix is deployed, the last two lines above switch it on.
 
 Check it before relying on it: an empty commit pushed from the PC should print "safety tests passed". Refresh
 `/opt/ssa-gate/venv` (the same copy steps) whenever requirements change, or the gate tests with old packages.
+
+## Live smoke + automatic rollback
+
+After the import smoke and BEFORE the services restart, `post-receive` runs `scripts/live_smoke.py`: one real Gemini call
+with the cheapest model and the mind's full production tool list. Nothing executes and nothing is sent (~$0.001).
+
+- Exit 1 (HTTP 400, and a tool-less control call works) = the tool schema is bad: `main` moves back to
+  `$GIT/last_good_rev` (compare-and-swap, so a newer push is never undone), the tree is checked out again, the services
+  restart, the owner gets one WhatsApp, and `data/deploy_rollback.json` plus `logs/deploy.log` ("ROLLED BACK") record it.
+- Exit 2 (5xx, quota, timeout, auth) = could not verify: a warning only, never a rollback.
+- The pre-receive gate also runs the offline schema validator (`gemini_schema_problems` in `tests/test_safety_critical.py`),
+  so most bad schemas never reach the live smoke at all.
+- Rehearsal on the real server: `touch data/live_smoke_fault` makes the next smoke send a deliberately broken schema once.
+
+Why: a deploy once put an empty string into a tool's enum. Gemini answered 400 to every agent call for about 14 hours,
+and the worker quietly fell back to the older path, so nobody noticed.
