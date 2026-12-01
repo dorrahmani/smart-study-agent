@@ -26,7 +26,7 @@ The first public release: a self-hosted personal assistant in WhatsApp, with Sma
 - **Disaster recovery:** one-command rebuild (`scripts/dr/`), encrypted state and code bundles in the nightly backup,
   a nightly drift check (`utils/infra_drift.py`), docs in `docs/DISASTER_RECOVERY.md`.
 - **Mail boundary check** in `scripts/security_check.py`: only the university mailbox may be read.
-- An animated demo (`docs/demo/`, rendered to `docs/assets/demo.mp4` / `demo.gif`), `docs/METHODOLOGY.md`, CI on
+- An animated demo (`docs/demo/`, all Hebrew, rendered to `docs/assets/demo.mp4` / `demo.gif`; an English-caption version in `demo.en.*`), `docs/METHODOLOGY.md`, CI on
   every push and pull request, issue and PR templates, Dependabot, MIT license.
 
 ### Changed

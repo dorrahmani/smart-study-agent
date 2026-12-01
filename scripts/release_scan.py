@@ -35,7 +35,7 @@ FORBIDDEN_FILES = [
 ]
 
 # the demo video rendered from docs/demo/scenes.js (scanned as text, invented data) — the one allowed .mp4
-DEMO_ASSET = re.compile(r'^docs/assets/demo\.mp4$')
+DEMO_ASSET = re.compile(r'^docs/assets/demo(\.en)?\.mp4$')
 
 # ── content patterns ────────────────────────────────────────────────────────
 PATTERNS = [

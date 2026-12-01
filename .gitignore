@@ -98,3 +98,4 @@ config/obligations.yaml
 !docs/assets/*.png
 !docs/assets/*.gif
 !docs/assets/demo.mp4
+!docs/assets/demo.en.mp4

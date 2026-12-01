@@ -14,9 +14,10 @@ own number and your own server. Nothing goes out without your ✅.**
 
 <a id="demo"></a>
 
-![An animated demo: six short chats in Hebrew with English captions](docs/assets/demo.gif)
+![An animated demo in Hebrew: six short chats with the assistant](docs/assets/demo.gif)
 
-*Demo with invented data, 56 seconds. [Watch the MP4](docs/assets/demo.mp4) · re-render it from
+*Demo with invented data, 56 seconds, in Hebrew (the bot speaks Hebrew). [Watch the MP4](docs/assets/demo.mp4) ·
+**[English-caption version](docs/assets/demo.en.mp4)** ([GIF](docs/assets/demo.en.gif)) · re-render either from
 [docs/demo/](docs/demo/).*
 
 ## Why
@@ -247,4 +248,4 @@ Details in [SECURITY.md](SECURITY.md).
 | `docs/FAQ.md` | FAQ, the `setup_check` troubleshooting table, the `.env` variable dictionary, what the assistant can do |
 | `docs/RUNBOOK.md` · `docs/DISASTER_RECOVERY.md` | Server operations: failures and how to fix them · rebuilding a lost server |
 | `docs/METHODOLOGY.md` | How the project is built and kept reliable |
-| `docs/demo/` | The demo video's source (HTML + `scenes.js`) and `render.py` |
+| `docs/demo/` | The demo video's source (HTML, `scenes.he.js` for Hebrew, `scenes.js` for English captions) and `render.py` |

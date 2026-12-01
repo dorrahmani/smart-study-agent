@@ -16,11 +16,11 @@
 
 <a id="demo"></a>
 
-![הדגמה מונפשת: שש שיחות קצרות](docs/assets/demo.gif)
+![הדגמה מונפשת בעברית: שש שיחות קצרות עם העוזר](docs/assets/demo.gif)
 
 <div dir="rtl">
 
-*הדגמה עם נתונים מומצאים, 56 שניות. [לצפייה ב-MP4](docs/assets/demo.mp4) · המקור ב-[docs/demo/](docs/demo/).*
+*הדגמה עם נתונים מומצאים, 56 שניות. [לצפייה ב-MP4](docs/assets/demo.mp4) · [גרסה עם כיתוביות באנגלית](docs/assets/demo.en.mp4) · המקור ב-[docs/demo/](docs/demo/).*
 
 </div>
 

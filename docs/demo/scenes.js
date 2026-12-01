@@ -1,8 +1,10 @@
-// docs/demo/scenes.js: every word that appears in the demo video. Invented data only (no real people, courses,
+// docs/demo/scenes.js: every word that appears in the English-caption demo video (scenes.he.js = the Hebrew one). Invented data only (no real people, courses,
 // places or numbers). render.py scans this file with scripts/release_scan.py before it records anything.
 // Times are seconds from the start of the scene. `me` = the user (right side), `bot` = the assistant (left side).
 window.DEMO = {
-  title: 'Your personal assistant, in WhatsApp',
+  title: ['Your personal assistant, ', 'in WhatsApp'],
+  brand: 'personal assistant',
+  brandPoster: 'open source',
   subtitle: 'Calendar, reminders that chase you, tasks and studies. Self-hosted. Nothing goes out without your ✅.',
   badge: 'Demo · invented data',
   outro: {
@@ -63,7 +65,7 @@ window.DEMO = {
       caption: 'One local search over your chats, files, notes and lectures: cited, free, and nothing leaves your server.',
       msgs: [
         { at: 0.3, who: 'me', text: 'איפה ראיתי את מספר ההזמנה של הצימר?' },
-        { at: 1.4, who: 'bot', typing: 0.5, text: '🔎 *מצאתי אצלי:*\nמספר הזמנה *EX-4821* · צימר לדוגמה · 26–28/12\n\n(מקור: קובץ ששלחת · booking.pdf · 10/11)' },
+        { at: 1.4, who: 'bot', typing: 0.5, text: '🔎 *מצאתי אצלי:*\nמספר הזמנה *EX-4821*\nצימר לדוגמה, מ-26/12 עד 28/12\n\nמקור: הקובץ ששלחת ב-10/11' },
       ],
     },
   ],

@@ -6,7 +6,8 @@
 <title>Assistant demo</title>
 <!-- docs/demo/demo.html: the animated chat demo behind docs/assets/demo.mp4 / demo.gif. Deterministic: renderAt(t)
      draws the frame for time t (seconds), so render.py can capture it frame by frame. All text is in scenes.js.
-     Open it in a browser to watch it play live; ?poster=1 draws the social-preview image instead. -->
+     Open it in a browser to watch it play live; ?lang=he plays the Hebrew version (scenes.he.js, right to left);
+     ?poster=1 draws the social-preview image instead. -->
 <style>
   :root {
     --bg1: #0f172a; --bg2: #13233b; --ink: #e8eef7; --muted: #9fb0c7; --accent: #34d399; --accent2: #60a5fa;
@@ -81,6 +82,13 @@
   .send { width: 38px; height: 38px; border-radius: 50%; background: var(--head); color: #fff; display: flex;
           align-items: center; justify-content: center; font-size: 16px; }
   .fade { transition: none; }
+
+  /* Hebrew version: the story on the right, read right to left; the phone moves to the left */
+  body.rtl #left { left: auto; right: 72px; direction: rtl; text-align: right; }
+  body.rtl .brand, body.rtl .badge, body.rtl .progress { left: auto; right: 0; }
+  body.rtl #phone { right: auto; left: 120px; }
+  body.rtl .lines div::before { content: "✓  "; }
+  .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
 </style>
 </head>
 <body>
@@ -92,10 +100,15 @@
     <div class="bar"><div class="inp">הודעה</div><div class="send">➤</div></div>
   </div></div>
 </div>
-<script src="scenes.js"></script>
+<script>
+  // pick the text file: scenes.js (English captions) or scenes.he.js (all Hebrew)
+  window.DEMO_LANG = new URLSearchParams(location.search).get('lang') === 'he' ? 'he' : 'en';
+  document.write('<script src="' + (window.DEMO_LANG === 'he' ? 'scenes.he.js' : 'scenes.js') + '"><\/script>');
+</script>
 <script>
 (function () {
   const D = window.DEMO;
+  if (window.DEMO_LANG === 'he') { document.body.classList.add('rtl'); document.documentElement.lang = 'he'; }
   const INTRO = 3.0, OUTRO = 4.5, READ = 3.4, MIN_SCENE = 7.5, FADE = 0.35;
   // each message's appear time (after its typing dots) and each scene's length
   D.scenes.forEach(s => {
@@ -119,13 +132,13 @@
   };
 
   function leftIntro(op) {
-    return `<div style="opacity:${op}"><div class="title">Your personal assistant, <span>in WhatsApp</span></div>
+    return `<div style="opacity:${op}"><div class="title">${esc(D.title[0])}<span>${esc(D.title[1])}</span></div>
             <div class="sub">${esc(D.subtitle)}</div></div>`;
   }
   function leftScene(i, op) {
     const s = D.scenes[i];
     return `<div style="opacity:${op};transform:translateY(${(1 - op) * 10}px)">
-              <div class="count">${String(i + 1).padStart(2, '0')} / ${String(D.scenes.length).padStart(2, '0')}</div>
+              <div class="count"><span class="ltr">${String(i + 1).padStart(2, '0')} / ${String(D.scenes.length).padStart(2, '0')}</span></div>
               <div class="tag">${esc(s.tag)}</div><div class="cap">${esc(s.caption)}</div></div>`;
   }
   function leftOutro(op) {
@@ -135,7 +148,7 @@
   }
   function chrome(active) {
     const p = D.scenes.map((_, i) => `<i class="${i === active ? 'on' : (i < active ? 'done' : '')}"></i>`).join('');
-    return `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · personal assistant</div>
+    return `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · ${esc(D.brand)}</div>
             ${active >= 0 ? `<div class="progress">${p}</div>` : ''}<div class="badge">${esc(D.badge)}</div>`;
   }
 
@@ -195,8 +208,8 @@
     document.body.classList.add('poster');
     document.documentElement.style.height = '640px';
     const left = document.getElementById('left'), chat = document.getElementById('chat');
-    left.innerHTML = `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · open source</div>
-      <div><div class="title">Your personal assistant, <span>in WhatsApp</span></div>
+    left.innerHTML = `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · ${esc(D.brandPoster)}</div>
+      <div><div class="title">${esc(D.title[0])}<span>${esc(D.title[1])}</span></div>
       <div class="sub">${esc(D.subtitle)}</div>
       <div class="lines">${D.outro.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
     const i = D.scenes.findIndex(s => s.tag.startsWith('✅'));
