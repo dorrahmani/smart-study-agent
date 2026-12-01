@@ -2,7 +2,7 @@
 playwright==1.40.0
 selenium==4.16.0
 beautifulsoup4==4.12.2
-requests==2.31.0
+requests==2.34.2
 
 # PDF Processing
 pypdf>=5  # replaces PyPDF2 (unmaintained; PYSEC-2026-1835)
