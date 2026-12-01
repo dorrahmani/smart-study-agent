@@ -12,9 +12,19 @@
 
 </div>
 
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB) ![LLM: Gemini only](https://img.shields.io/badge/LLM-Gemini%20only-4285F4) ![Self-hosted](https://img.shields.io/badge/self--hosted-your%20server-2ea44f) ![Every outward action behind ✅](https://img.shields.io/badge/outward%20actions-behind%20%E2%9C%85-orange)
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB) ![LLM: Gemini only](https://img.shields.io/badge/LLM-Gemini%20only-4285F4) ![Self-hosted](https://img.shields.io/badge/self--hosted-your%20server-2ea44f) ![Every outward action behind ✅](https://img.shields.io/badge/outward%20actions-behind%20%E2%9C%85-orange)
 
-> **English below** · [SETUP.md](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [SECURITY.md](SECURITY.md) · [CLAUDE.md](CLAUDE.md) — open this folder in Claude Code and say "help me set this up": it follows CLAUDE.md and walks you through, without ever touching your keys
+<a id="demo"></a>
+
+![הדגמה מונפשת: שש שיחות קצרות](docs/assets/demo.gif)
+
+<div dir="rtl">
+
+*הדגמה עם נתונים מומצאים, 56 שניות. [לצפייה ב-MP4](docs/assets/demo.mp4) · המקור ב-[docs/demo/](docs/demo/).*
+
+</div>
+
+> **English below** · [SETUP.md](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [**Methodology**](docs/METHODOLOGY.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [Disaster recovery](docs/DISASTER_RECOVERY.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [CLAUDE.md](CLAUDE.md) — open this folder in Claude Code and say "help me set this up": it follows CLAUDE.md and walks you through, without ever touching your keys
 
 <div dir="rtl">
 
@@ -169,7 +179,7 @@ PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
 - **רק אתה (ומי שאישרת):** כל מספר אחר נדחה בשקט. הגשר לוואטסאפ רץ בסביבה נפרדת, בלי גישה למפתחות.
 - **הרשמה באתרים:** אף פעם לא מקליד סיסמה, אשראי, ת"ז או קוד SMS, ולא לוחץ "לתשלום". את ה-CAPTCHA מחזיר אליך.
 - **תקרת עלות קשיחה:** ברירת מחדל ‎$50 בחודש, ומעליה הכול נעצר ומגיעה הודעה. יש גם תקרה יומית לשיחות.
-- **בשרת:** SSH במפתח בלבד, fail2ban, בדיקת אבטחה לילית בלי LLM שמתריעה על כל כשל חדש, ושער פריסה שמריץ כ-570 בדיקות בטיחות לפני כל עדכון.
+- **בשרת:** SSH במפתח בלבד, fail2ban, בדיקת אבטחה לילית בלי LLM שמתריעה על כל כשל חדש, ושער פריסה שמריץ יותר מ-600 בדיקות בטיחות לפני כל עדכון, ואחריו בדיקה חיה מול Gemini עם חזרה אוטומטית לגרסה הקודמת.
 - **אין סודות בקוד:** הכול ב-`.env` ובקבצי טוקן שב-`.gitignore`. לפני כל push רץ `scripts/release_scan.py` (hook מקומי + GitHub Actions), וכל ממצא חוסם.
 
 פירוט ב-[SECURITY.md](SECURITY.md).
@@ -267,5 +277,5 @@ Two paths in [SETUP.md](SETUP.md) (Hebrew). **Path 1, assistant only**, needs a 
 - **✅ gates** on every outward action. Words never confirm a button.
 - **Prompt-injection guards:** text from mail, the web or other people is data. The model's tools only read, and an action stands only if a separate check that sees nothing but your own messages says you asked for it.
 - **Allow-listed numbers only.** The WhatsApp bridge runs in its own venv without the keys.
-- **A hard monthly budget lock**, a nightly LLM-free security check, and a deploy gate of about 570 safety tests.
+- **A hard monthly budget lock**, a nightly LLM-free security check, and a deploy gate of 600+ safety tests.
 - **No secrets in the repo.** Keys and tokens live in `.env` and gitignored token files. `scripts/release_scan.py` runs before every push (a local pre-push hook plus GitHub Actions), and any finding blocks the push.

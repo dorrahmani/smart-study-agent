@@ -1,4 +1,15 @@
-# 🔐 Security notes
+# 🔐 Security
+
+## Reporting a vulnerability
+
+Please report security problems **privately** through GitHub's
+[private vulnerability reporting](../../security/advisories/new), not in a
+public issue. Include what an attacker could do and how to reproduce it with invented data. You should get an answer
+within a week. Supported version: the latest release on `main`.
+
+The design rules this project defends (✅ before anything outward, untrusted text is data, owner-only access, Gemini
+only, hard cost caps) are described in [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
 
 ## Never commit
 

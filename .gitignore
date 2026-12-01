@@ -92,3 +92,9 @@ config/student_lines.txt
 # Personal standing authorisations and obligations (examples: config/*.example.yaml)
 config/assistant.yaml
 config/obligations.yaml
+
+# ── the README demo (rendered by docs/demo/render.py from invented data) ──
+!docs/assets/
+!docs/assets/*.png
+!docs/assets/*.gif
+!docs/assets/demo.mp4

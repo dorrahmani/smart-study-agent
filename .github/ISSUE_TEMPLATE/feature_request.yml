@@ -1,0 +1,16 @@
+name: Feature idea
+description: A capability, a new life domain (layer), or a better default
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: The need
+      description: What you want to be able to say to the assistant, and what should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it could work
+      description: Deterministic Python first, the model only where needed. Does it act outward (then it needs a ✅ card)?

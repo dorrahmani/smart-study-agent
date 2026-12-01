@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant demo</title>
+<!-- docs/demo/demo.html: the animated chat demo behind docs/assets/demo.mp4 / demo.gif. Deterministic: renderAt(t)
+     draws the frame for time t (seconds), so render.py can capture it frame by frame. All text is in scenes.js.
+     Open it in a browser to watch it play live; ?poster=1 draws the social-preview image instead. -->
+<style>
+  :root {
+    --bg1: #0f172a; --bg2: #13233b; --ink: #e8eef7; --muted: #9fb0c7; --accent: #34d399; --accent2: #60a5fa;
+    --head: #1f6f5c; --wall: #ece5dd; --out: #d7f5d0; --in: #ffffff; --txt: #111b21; --sub: #667781;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; background: var(--bg1); }
+  body { font-family: "Segoe UI", "Noto Sans", "Noto Sans Hebrew", Arial, sans-serif; color: var(--ink);
+         background: radial-gradient(1200px 700px at 15% 10%, #1d3557 0%, var(--bg1) 55%), var(--bg1); }
+  body.poster, body.poster html { height: 640px; }
+  #stage { position: relative; width: 1280px; height: 720px; }
+  body.poster #stage { height: 640px; }
+
+  /* left: the story */
+  #left { position: absolute; left: 72px; top: 0; width: 600px; height: 100%; display: flex; flex-direction: column;
+          justify-content: center; }
+  .brand { position: absolute; top: 44px; left: 0; font-size: 18px; letter-spacing: .5px; color: var(--muted);
+           display: flex; align-items: center; gap: 10px; }
+  .brand b { color: var(--ink); font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .badge { position: absolute; bottom: 40px; left: 0; font-size: 15px; color: #0b1324; background: #fbbf24;
+           padding: 6px 12px; border-radius: 999px; font-weight: 600; }
+  .count { font-size: 18px; color: var(--accent); font-weight: 600; margin-bottom: 14px; letter-spacing: 1px; }
+  .tag { font-size: 46px; line-height: 1.12; font-weight: 700; margin-bottom: 22px; }
+  .cap { font-size: 24px; line-height: 1.45; color: #c9d6e8; max-width: 560px; }
+  .title { font-size: 52px; line-height: 1.1; font-weight: 800; margin-bottom: 22px; }
+  .title span { color: var(--accent); }
+  .sub { font-size: 23px; line-height: 1.5; color: #c9d6e8; max-width: 560px; }
+  .lines { margin-top: 26px; font-size: 22px; line-height: 1.9; color: #c9d6e8; }
+  .lines div::before { content: "✓  "; color: var(--accent); font-weight: 700; }
+  .url { margin-top: 28px; font-size: 22px; color: var(--accent2); font-weight: 600; }
+  .progress { position: absolute; bottom: 92px; left: 0; display: flex; gap: 8px; }
+  .progress i { width: 34px; height: 5px; border-radius: 3px; background: #2a3b55; display: block; }
+  .progress i.on { background: var(--accent); }
+  .progress i.done { background: #4b6b8f; }
+
+  /* right: the phone */
+  #phone { position: absolute; right: 120px; top: 34px; width: 372px; height: 652px; border-radius: 42px;
+           background: #0b0f16; padding: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 2px #2b3545 inset; }
+  body.poster #phone { top: 14px; height: 612px; }
+  #screen { width: 100%; height: 100%; border-radius: 32px; overflow: hidden; display: flex; flex-direction: column;
+            background: var(--wall); }
+  .head { background: var(--head); color: #fff; padding: 30px 16px 12px; display: flex; align-items: center; gap: 10px;
+          direction: rtl; }
+  .av { width: 38px; height: 38px; border-radius: 50%; background: #e7f6f1; display: flex; align-items: center;
+        justify-content: center; font-size: 22px; }
+  .hn { font-size: 16px; font-weight: 600; }
+  .hs { font-size: 12px; opacity: .85; }
+  #chat { flex: 1; overflow: hidden; padding: 12px 10px 8px; direction: rtl; display: flex; flex-direction: column;
+          justify-content: flex-end;
+          gap: 7px; background-color: var(--wall);
+          background-image: radial-gradient(rgba(0,0,0,.035) 1.2px, transparent 1.3px); background-size: 18px 18px; }
+  .row { display: flex; flex-direction: column; }
+  .row.me { align-items: flex-end; }           /* RTL: the user's own messages sit on the left, as in a Hebrew chat */
+  .row.bot { align-items: flex-start; }
+  .bub { max-width: 86%; padding: 7px 10px 6px; border-radius: 10px; font-size: 15px; line-height: 1.42; color: var(--txt);
+         box-shadow: 0 1px 1px rgba(0,0,0,.12); white-space: normal; word-wrap: break-word; position: relative; }
+  .me .bub { background: var(--out); border-top-left-radius: 3px; }
+  .bot .bub { background: var(--in); border-top-right-radius: 3px; }
+  .bub .t { display: block; text-align: left; font-size: 11px; color: var(--sub); margin-top: 2px; direction: ltr; }
+  .btns { display: flex; gap: 6px; margin-top: 5px; max-width: 86%; flex-wrap: wrap; }
+  .btn { background: #fff; color: #0a7c66; font-size: 14px; font-weight: 600; padding: 6px 12px; border-radius: 8px;
+         box-shadow: 0 1px 1px rgba(0,0,0,.12); }
+  .btn.tap { background: #0a7c66; color: #fff; transform: scale(.96); }
+  .stamp { align-self: center; background: #e1f2fb; color: #3b5566; font-size: 12px; padding: 3px 10px; border-radius: 7px;
+           margin: 4px 0 1px; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
+  .typing { background: #fff; border-radius: 10px; border-top-right-radius: 3px; padding: 10px 12px; display: flex; gap: 4px;
+            box-shadow: 0 1px 1px rgba(0,0,0,.12); }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: #9aa6ad; display: block; }
+  .bar { background: #f0f2f5; padding: 8px 10px 18px; display: flex; gap: 8px; align-items: center; direction: rtl; }
+  .inp { flex: 1; background: #fff; border-radius: 20px; padding: 9px 14px; font-size: 14px; color: #8696a0; }
+  .send { width: 38px; height: 38px; border-radius: 50%; background: var(--head); color: #fff; display: flex;
+          align-items: center; justify-content: center; font-size: 16px; }
+  .fade { transition: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="left"></div>
+  <div id="phone"><div id="screen">
+    <div class="head"><div class="av">🤖</div><div><div class="hn">העוזר האישי</div><div class="hs" id="hs">מחובר</div></div></div>
+    <div id="chat"></div>
+    <div class="bar"><div class="inp">הודעה</div><div class="send">➤</div></div>
+  </div></div>
+</div>
+<script src="scenes.js"></script>
+<script>
+(function () {
+  const D = window.DEMO;
+  const INTRO = 3.0, OUTRO = 4.5, READ = 3.4, MIN_SCENE = 7.5, FADE = 0.35;
+  // each message's appear time (after its typing dots) and each scene's length
+  D.scenes.forEach(s => {
+    s.msgs.forEach(m => { m.show = m.at + (m.typing || 0); });
+    const last = Math.max(...s.msgs.map(m => Math.max(m.show, m.tapAt || 0)));
+    s.dur = Math.max(MIN_SCENE, last + READ + (s.msgs[s.msgs.length - 1].text.length > 90 ? 1.2 : 0));
+  });
+  let acc = INTRO;
+  D.scenes.forEach(s => { s.start = acc; acc += s.dur; });
+  const TOTAL = acc + OUTRO;
+  window.DEMO_TOTAL = TOTAL;
+
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const fmt = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const ease = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const clock = (sceneIdx, at) => {           // a plausible clock in the bubbles
+    const base = [21 * 60 + 10, 9 * 60 + 5, 11 * 60 + 30, 18 * 60 + 42, 13 * 60 + 55, 20 * 60 + 15][sceneIdx % 6];
+    const m = base + Math.floor(at / 2);
+    return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  };
+
+  function leftIntro(op) {
+    return `<div style="opacity:${op}"><div class="title">Your personal assistant, <span>in WhatsApp</span></div>
+            <div class="sub">${esc(D.subtitle)}</div></div>`;
+  }
+  function leftScene(i, op) {
+    const s = D.scenes[i];
+    return `<div style="opacity:${op};transform:translateY(${(1 - op) * 10}px)">
+              <div class="count">${String(i + 1).padStart(2, '0')} / ${String(D.scenes.length).padStart(2, '0')}</div>
+              <div class="tag">${esc(s.tag)}</div><div class="cap">${esc(s.caption)}</div></div>`;
+  }
+  function leftOutro(op) {
+    return `<div style="opacity:${op}"><div class="title" style="font-size:44px">${esc(D.outro.title)}</div>
+            <div class="lines">${D.outro.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>
+            <div class="url">${esc(D.outro.url)}</div></div>`;
+  }
+  function chrome(active) {
+    const p = D.scenes.map((_, i) => `<i class="${i === active ? 'on' : (i < active ? 'done' : '')}"></i>`).join('');
+    return `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · personal assistant</div>
+            ${active >= 0 ? `<div class="progress">${p}</div>` : ''}<div class="badge">${esc(D.badge)}</div>`;
+  }
+
+  function chatFor(i, lt, t) {
+    const s = D.scenes[i];
+    let html = '', typing = false;
+    s.msgs.forEach((m, k) => {
+      if (m.typing && lt >= m.at && lt < m.show) {
+        typing = true;
+        const dots = [0, 1, 2].map(j => `<i style="opacity:${0.35 + 0.65 * Math.max(0, Math.sin((t * 6) - j * 0.9))}"></i>`).join('');
+        html += `<div class="row bot"><div class="typing">${dots}</div></div>`;
+      }
+      if (lt < m.show) return;
+      const age = lt - m.show, op = ease(age / 0.28), dy = (1 - op) * 14;
+      if (m.stamp) html += `<div class="stamp" style="opacity:${op}">${esc(m.stamp)}</div>`;
+      let btns = '';
+      if (m.buttons) {
+        btns = `<div class="btns">${m.buttons.map((b, j) => {
+          const tapped = m.tap === j && m.tapAt !== undefined && lt >= m.tapAt;
+          return `<div class="btn${tapped ? ' tap' : ''}">${esc(b)}</div>`;
+        }).join('')}</div>`;
+      }
+      html += `<div class="row ${m.who}" style="opacity:${op};transform:translateY(${dy}px)">
+                 <div class="bub">${fmt(m.text)}<span class="t">${clock(i, m.at)}${m.who === 'me' ? ' ✓✓' : ''}</span></div>${btns}</div>`;
+    });
+    return { html, typing };
+  }
+
+  window.renderAt = function (t) {
+    const left = document.getElementById('left'), chat = document.getElementById('chat'), hs = document.getElementById('hs');
+    let active = -1, L = '', C = '', typing = false, chatOp = 1;
+    if (t < INTRO) {
+      L = leftIntro(ease(t / 0.6));
+    } else if (t >= TOTAL - OUTRO) {
+      const ot = t - (TOTAL - OUTRO);
+      L = leftOutro(ease(ot / 0.6));
+      active = D.scenes.length;
+      const last = D.scenes.length - 1, r = chatFor(last, D.scenes[last].dur, t);
+      C = r.html; chatOp = 1 - ease(ot / 0.6) * 0.0;
+    } else {
+      active = D.scenes.findIndex(s => t >= s.start && t < s.start + s.dur);
+      const s = D.scenes[active], lt = t - s.start;
+      const inOp = ease(lt / 0.5), outOp = 1 - ease((lt - (s.dur - FADE)) / FADE);
+      L = leftScene(active, Math.min(inOp, outOp));
+      const r = chatFor(active, lt, t);
+      C = r.html; typing = r.typing;
+      chatOp = Math.min(ease(lt / 0.25), outOp);
+    }
+    left.innerHTML = chrome(active < D.scenes.length ? active : -1) + L;
+    chat.innerHTML = C;
+    chat.style.opacity = chatOp;
+    hs.textContent = typing ? 'מקליד…' : 'מחובר';
+    chat.scrollTop = chat.scrollHeight;
+  };
+
+  window.renderPoster = function () {
+    document.body.classList.add('poster');
+    document.documentElement.style.height = '640px';
+    const left = document.getElementById('left'), chat = document.getElementById('chat');
+    left.innerHTML = `<div class="brand"><span class="dot"></span><b>Smart Study Agent</b> · open source</div>
+      <div><div class="title">Your personal assistant, <span>in WhatsApp</span></div>
+      <div class="sub">${esc(D.subtitle)}</div>
+      <div class="lines">${D.outro.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div></div>`;
+    const i = D.scenes.findIndex(s => s.tag.startsWith('✅'));
+    chat.innerHTML = chatFor(0, 99, 0).html + chatFor(i, 99, 0).html;
+    chat.scrollTop = chat.scrollHeight;
+  };
+
+  const q = new URLSearchParams(location.search);
+  if (q.has('poster')) { renderPoster(); return; }
+  if (q.has('t')) { renderAt(parseFloat(q.get('t'))); return; }
+  if (q.has('frames')) { renderAt(0); return; }       // render.py drives renderAt itself
+  const t0 = performance.now();                       // live playback in a browser, looping
+  (function loop() { renderAt(((performance.now() - t0) / 1000) % TOTAL); requestAnimationFrame(loop); })();
+})();
+</script>
+</body>
+</html>

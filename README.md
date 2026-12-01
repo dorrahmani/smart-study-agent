@@ -1,18 +1,69 @@
 # 📲 Your personal assistant, in WhatsApp
 
-*A personal assistant in WhatsApp: calendar, reminders that chase you, tasks and studies. It runs on your own server, and nothing goes out without your ✅.*
+**A self-hosted assistant that lives in WhatsApp: your calendar, reminders that chase you, tasks and studies, on your
+own number and your own server. Nothing goes out without your ✅.**
 
-*העוזר האישי שלך בוואטסאפ — יומן, תזכורות שרודפות אחריך, משימות ולימודים. רץ על השרת שלך, ושום דבר לא יוצא בלי ✅ שלך.*
+*העוזר האישי שלך בוואטסאפ — יומן, תזכורות שרודפות אחריך, משימות ולימודים. רץ על השרת שלך, ושום דבר לא יוצא בלי ✅ שלך.* · [עברית](README.he.md)
 
-עברית: [README.he.md](README.he.md)
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
+![LLM: Gemini only](https://img.shields.io/badge/LLM-Gemini%20only-4285F4)
+![Self-hosted](https://img.shields.io/badge/self--hosted-your%20server-2ea44f)
+![Every outward action behind ✅](https://img.shields.io/badge/outward%20actions-behind%20%E2%9C%85-orange)
 
-**A personal secretary that lives in WhatsApp, on your own number and your own server.** It manages your calendar, reminders and tasks with you, writes to people and books things for you, and remembers what matters to you. Nothing goes out without your ✅.
+<a id="demo"></a>
 
-It is built in layers so it can grow with you: a secretary core, and "life domains" on top of it. The first and most developed layer is **Smart Study**, for university studies.
+![An animated demo: six short chats in Hebrew with English captions](docs/assets/demo.gif)
 
-![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB) ![LLM: Gemini only](https://img.shields.io/badge/LLM-Gemini%20only-4285F4) ![Self-hosted](https://img.shields.io/badge/self--hosted-your%20server-2ea44f) ![Every outward action behind ✅](https://img.shields.io/badge/outward%20actions-behind%20%E2%9C%85-orange)
+*Demo with invented data, 56 seconds. [Watch the MP4](docs/assets/demo.mp4) · re-render it from
+[docs/demo/](docs/demo/).*
 
-> [SETUP.md](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [SECURITY.md](SECURITY.md) · [CLAUDE.md](CLAUDE.md) — open this folder in Claude Code and say "help me set this up": it follows CLAUDE.md and walks you through, without ever touching your keys
+## Why
+
+Assistants that live in a separate app get forgotten; reminders you can swipe away get ignored; and an AI that can
+message people or change your calendar on its own is a liability. This one:
+
+- **Lives where you already are.** You write to it in WhatsApp in plain Hebrew; it answers in seconds.
+- **Chases what matters.** Deadlines from Moodle and email land in your calendar, and reminders escalate until you
+  submit. Trips, busy weeks and things you said "remind me" about are planned ahead.
+- **Never acts behind your back.** Every message to another person, calendar change or sign-up shows you the exact
+  text first; only the ✅ button executes it. Words in the chat never count as approval.
+- **Is yours.** It runs on your own (free-tier) server. Your chats, files and notes never leave it, and the only LLM
+  is Google Gemini, with hard monthly cost caps.
+
+**Who it is for:** anyone comfortable running a small Python service on a Linux server who wants a personal secretary
+in WhatsApp. Students get the most: the Smart Study layer (built and used over a real semester at Tel Aviv
+University) tracks every assignment, quiz, grade and lecture recording.
+
+## Quick start
+
+Path **A**, the assistant only, takes about an hour. You need a [Gemini API key](https://aistudio.google.com/apikey),
+a spare WhatsApp number for the bot (a SIM or eSIM, linked as a device) and a Google Calendar.
+
+```bash
+git clone <your fork or this repo URL> smart-study-agent && cd smart-study-agent
+python3.12 -m venv venv && venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip
+python scripts/setup_check.py --init       # creates .env from the template (assistant only: SSA_STUDY=0)
+#  → put GEMINI_API_KEY in .env, then:
+python scripts/setup_check.py              # tells you exactly what is still missing on your path
+PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only   # the assistant-only checks, offline
+```
+
+Then follow [SETUP.md](SETUP.md) (WhatsApp pairing, Google Calendar, the server, the deploy gate). Prefer a guided
+setup? Open the folder in Claude Code and say "help me set this up": it follows [CLAUDE.md](CLAUDE.md) and never
+touches your keys.
+
+**Gemini is the default and only LLM.** Optional ways to spend less on it: a personal
+[Gemini Pro subscription path](docs/COSTS.md#5-the-subscription-option-optional-off-by-default) (`SSA_SUBSCRIPTION=1`),
+a [NotebookLM](https://notebooklm.google.com) notebook per course for study questions, and local transcription on
+the server's CPU. The only non-Gemini service is an optional paid audio-transcription fallback (OpenAI), off with
+`SMART_STUDY_DISABLE_WHISPER=1`.
+
+> **Docs:** [SETUP](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) ·
+> [**Methodology**](docs/METHODOLOGY.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [Runbook](docs/RUNBOOK.md) ·
+> [Disaster recovery](docs/DISASTER_RECOVERY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) ·
+> [Changelog](CHANGELOG.md)
 
 ## A day with it
 
@@ -152,6 +203,14 @@ PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
 
 Everything, step by step: [SETUP.md](SETUP.md). FAQ, the troubleshooting table and the variable dictionary: [docs/FAQ.md](docs/FAQ.md).
 
+## How it stays reliable
+
+Every push to the server runs **600+ safety tests** in a sandbox before the code goes live, then one real Gemini call
+with the production tool list; a bad deploy rolls itself back. Every night the bot reviews its own day for misses
+(claims without actions, reminders at midnight, messages after "quiet please") and turns each one into a test and a
+backlog entry. The full method, including the privacy boundaries and the cost strategy, is in
+[docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
 ## ⚖️ Use responsibly
 
 - The project is for **personal use** and is provided **as is, without any warranty**. Whatever you run, you run at your own risk.
@@ -167,7 +226,7 @@ Everything, step by step: [SETUP.md](SETUP.md). FAQ, the troubleshooting table a
 - **Only you (and whoever you approved):** every other number is silently rejected. The WhatsApp bridge runs in a separate environment, with no access to the keys.
 - **Signing up on sites:** it never types a password, credit card, ID number or SMS code, and never clicks "pay". It hands the CAPTCHA back to you.
 - **Hard cost cap:** default $50 a month, above which everything stops and a message arrives. There is also a daily cap on conversations.
-- **On the server:** key-only SSH, fail2ban, a nightly security check without an LLM that alerts on every new failure, and a deploy gate that runs about 570 safety tests before every update.
+- **On the server:** key-only SSH, fail2ban, a nightly security check without an LLM that alerts on every new failure, and a deploy gate that runs 600+ safety tests before every update, then a live Gemini smoke with automatic rollback.
 - **No secrets in the code:** everything is in `.env` and in token files listed in `.gitignore`. Before every push `scripts/release_scan.py` runs (a local hook plus GitHub Actions), and every finding blocks.
 
 Details in [SECURITY.md](SECURITY.md).
@@ -182,8 +241,10 @@ Details in [SECURITY.md](SECURITY.md).
 | `integrations/` | Google Calendar, search. For studies: the university email, my.tau, the relevance filter |
 | `collectors/` · `generators/` · `pipelines/` | Smart Study: Panopto, Moodle, summaries, NotebookLM, site |
 | `deploy/` | systemd, crontab (`crontab.assistant.txt` for the assistant only), the deploy gate, hardening, git hooks |
-| `tests/` | `test_safety_critical.py` (the gate), `conversation_evals.py`, `test_assistant_only.py` |
+| `tests/` | `test_safety_critical.py` (the gate), `conversation_evals.py`, `test_self_review.py`, `test_assistant_only.py` |
 | `docs/FEATURES.md` · `docs/ARCHITECTURE.md` · `docs/COSTS.md` | Every capability and how to turn it on · a message's route and the safety gates · costs and how to save |
 | `vault_sync/` | The second brain: the assistant's area in the vault, maps, search over your notes, privacy scrubbing |
 | `docs/FAQ.md` | FAQ, the `setup_check` troubleshooting table, the `.env` variable dictionary, what the assistant can do |
-| `docs/RUNBOOK.md` | Server operations: failures and how to fix them |
+| `docs/RUNBOOK.md` · `docs/DISASTER_RECOVERY.md` | Server operations: failures and how to fix them · rebuilding a lost server |
+| `docs/METHODOLOGY.md` | How the project is built and kept reliable |
+| `docs/demo/` | The demo video's source (HTML + `scenes.js`) and `render.py` |

@@ -1,0 +1,46 @@
+# The same three suites the deploy gate relies on, on every push and pull request. No secrets are needed:
+# every test is offline (no model, no network), and the leak scanner must report 0 findings.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONIOENCODING: utf-8
+      TZ: Asia/Jerusalem
+      SMART_STUDY_DISABLE_WHISPER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Install (the exact versions running in production)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock.txt pytest
+      - name: Leak scan (secrets and personal data shapes)
+        run: python scripts/release_scan.py
+      - name: Safety gate (the deploy gate suite)
+        run: python -m tests.test_safety_critical
+      - name: Conversation evals
+        run: python -m tests.conversation_evals
+      - name: Assistant-only checks
+        run: python -m tests.test_assistant_only
+      - name: pytest (all test files)
+        run: python -m pytest tests/ -q -p no:cacheprovider -x --ignore=tests/test_safety_critical.py
