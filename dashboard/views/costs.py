@@ -205,7 +205,7 @@ def _original(summaries: list, totals: dict) -> None:
             ant_cached = None
     # Legacy: the system is Gemini-only; don't call Anthropic billing (and
     # don't warn every page load) unless a key is actually configured.
-    if ant_cached is None and not os.getenv("ANTHROPIC_API_KEY"):
+    if ant_cached is None:                       # Gemini-only: there is no Anthropic bill
         st.caption("לא בשימוש — המערכת עוברת רק דרך Gemini (אין ANTHROPIC_API_KEY).")
     elif ant_cached is None:
         with st.spinner("מושך נתוני עלות מ-Anthropic..."):

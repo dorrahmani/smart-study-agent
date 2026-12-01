@@ -110,6 +110,22 @@ def _yaml_sessions() -> dict:
             for ck in ACTIVE_COURSES if (courses.get(ck) or {}).get('my_sessions')}
 
 
+def _infra_drift(dry: bool, send: bool) -> str:
+    """20/11: live units/crontab vs deploy/ (utils/infra_drift.py, read-only). Its own file + its own rare message
+    (only drift that persisted 3+ nights); kept apart from the store findings above."""
+    from utils import infra_drift
+    try:
+        if dry:
+            line = infra_drift.summary(infra_drift.check())
+        else:
+            st = infra_drift.nightly(send=send)
+            line = infra_drift.summary(st) + (f" · persisted: {len(st['persisted'])}" if st.get('persisted') else '')
+    except Exception as e:                           # never breaks the consistency check itself
+        line = f'check failed: {e!r}'[:160]
+    print(f'  infra drift: {line}')
+    return line
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry', action='store_true', help='read only: no fixes, no state, no message')
@@ -119,6 +135,7 @@ def main(argv=None) -> int:
     print(f'{now:%F %T} consistency check{" (dry run)" if a.dry else ""}')
     findings = gather(now)
     fixable = [f for f in findings if f.get('fix')]
+    drift_line = _infra_drift(dry=a.dry, send=not a.no_send)
     if a.dry:
         print(f'\nfindings: {len(findings)}  ·  would fix: {len(fixable)}')
         for f in findings:
@@ -145,7 +162,8 @@ def main(argv=None) -> int:
             cut = (now - timedelta(days=60)).isoformat()
             state['reported'] = {k: v for k, v in rep.items() if v >= cut}
             (cc.STATE).write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
-    print(f'{datetime.now():%F %T} done: {len(findings)} findings, {len(fixed)} fixed, message: {"yes" if text else "no"}')
+    print(f'{datetime.now():%F %T} done: {len(findings)} findings, {len(fixed)} fixed, message: {"yes" if text else "no"}'
+          f' · infra drift: {drift_line}')
     return 0
 
 

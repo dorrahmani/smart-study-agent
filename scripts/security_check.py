@@ -95,7 +95,7 @@ CODE_CAPS = (             # (label, file, regex for the number, max allowed)
 GUARD_SITES = ('whatsapp/worker.py', 'scripts/tau_mail_watch.py', 'scripts/moodle_announce_watch.py')
 GATE_TESTS_MIN = {'settle': 3, 'api_only': 2}           # tests in the deploy gate whose name/body hold these words
 COMPROMISE = ('ports', 'ufw', 'egress', 'groups', 'users', 'sudoers', 'authorized_keys', 'sshd', 'deploy_gate',
-              'ssh_accepted', 'secrets.git')
+              'ssh_accepted', 'secrets.git', 'mail_boundary')
 
 # Token shapes. Never print a match: count it.
 TOKEN_RX = {
@@ -303,16 +303,23 @@ def check_egress(ctx: Ctx) -> list[dict]:
 
 SECRET_NAME_RX = re.compile(r'(\.pickle|token[^/]*\.json|\.env(\..*)?|rclone\.conf|storage_state[^/]*\.json|'
                             r'crontab\.backup[^/]*|credentials[^/]*\.json|\.key|\.pem|session\.sqlite3)$', re.I)
-SECRET_NAME_SKIP = re.compile(r'\.env\.example$|\.py[co]?$|\.ps1$|\.sh$')
+# 20/11 asr_models/ivrit-turbo-ct2/tokenizer.json (664) was flagged: a public model's tokenizer / config (Hugging Face)
+# matches token*.json by name only — never a credential
+SECRET_NAME_SKIP = re.compile(r'\.env\.example$|\.py[co]?$|\.ps1$|\.sh$|(?:^|/)tokenizer[^/]*\.json$|'
+                              r'^(?:special_tokens_map|added_tokens|token_type_ids|generation_config)\.json$')
+# 29/11 audit: since 20/11 modes.secrets was a FAIL every night on 134 public CA certificates inside the disaster-recovery
+# test container's rootfs (~/tmp/dr_ct/rootfs) and on a speech model's tokenizer.json. An alarm that is always on hides
+# the real one. A rootfs and a model folder hold no credential of ours.
 PRUNE_DIRS = {'venv', 'venv310', 'venv312', 'venv_wa', 'node_modules', 'site-packages', '.cache', '.git', 'snap',
-              '__pycache__', 'browser_profile', '.npm', '.local'}
+              '__pycache__', 'browser_profile', '.npm', '.local', 'rootfs', 'asr_models', 'huggingface'}
+PUBLIC_MODEL_DIR_RX = re.compile(r'^models--')       # the Hugging Face hub cache: public weights
 
 
 def secret_files(ctx: Ctx) -> list[Path]:
     """Every file under ~ whose name says it holds a credential (venvs/caches pruned), plus the known paths."""
     found = set()
     for base, dirs, files in os.walk(ctx.home):
-        dirs[:] = [d for d in dirs if d not in PRUNE_DIRS and not d.startswith('venv')]
+        dirs[:] = [d for d in dirs if d not in PRUNE_DIRS and not d.startswith('venv') and not PUBLIC_MODEL_DIR_RX.match(d)]
         for f in files:
             if SECRET_NAME_RX.search(f) and not SECRET_NAME_SKIP.search(f):
                 found.add(Path(base) / f)
@@ -841,8 +848,115 @@ def _text(p: Path) -> str:
 
 # ── runner ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+# ── 9. the personal-mail boundary (29/11) ──────────────────────────────────────────────────────────────────────────
+# The owner's rule: the bot reads ONLY the university mailbox. Every Google token the project holds, by file, and the one scope set
+# each may carry (SSA_UNI_MAIL_DOMAIN = the one mailbox domain allowed). Another token file with a Gmail scope, a Gmail read scope on any token but the university one, or that
+# token pointing at an account outside mail.tau.ac.il = FAIL, in the urgent group: a new read path into a mailbox.
+GMAIL_READ_SCOPES = {'https://mail.google.com/', 'https://www.googleapis.com/auth/gmail.readonly',
+                     'https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/gmail.metadata',
+                     'https://www.googleapis.com/auth/gmail.insert', 'https://www.googleapis.com/auth/gmail.labels',
+                     'https://www.googleapis.com/auth/gmail.settings.basic',
+                     'https://www.googleapis.com/auth/gmail.settings.sharing'}
+TOKEN_SCOPES = {'tau_mail_token.json': {'https://www.googleapis.com/auth/gmail.readonly'},
+                'gcal_token.json': {'https://www.googleapis.com/auth/calendar.events'},
+                'gmail_token.pickle': {'https://www.googleapis.com/auth/gmail.send'}}
+UNIVERSITY_MAIL_DOMAIN = os.environ.get('SSA_UNI_MAIL_DOMAIN', 'mail.tau.ac.il')   # your university's mail domain
+
+
+def _declared_scopes(p: Path) -> set[str] | None:
+    """The scopes a Google token file says it has; None if it isn't one."""
+    try:
+        if '.pickle' in p.name:
+            import pickle
+            with open(p, 'rb') as f:
+                creds = pickle.load(f)                  # our own 600 files under config/
+            sc = getattr(creds, 'scopes', None)
+        else:
+            d = json.loads(p.read_text(encoding='utf-8', errors='replace'))
+            if not isinstance(d, dict) or not (d.get('refresh_token') or d.get('token')):
+                return None
+            sc = d.get('scopes') or d.get('scope')
+    except Exception:
+        return None
+    if isinstance(sc, str):
+        sc = sc.split()
+    return set(sc or [])
+
+
+def google_token_files(ctx: Ctx) -> list[Path]:
+    cfg = ctx.root / 'config'
+    if not cfg.is_dir():
+        return []
+    return sorted(p for p in cfg.rglob('*') if p.is_file() and re.search(r'token|\.pickle|credential', p.name, re.I)
+                  and not p.name.endswith(('.py', '.example')))
+
+
+def _granted(path: Path) -> tuple[set[str], str]:
+    """Live: what Google itself says the token grants (tokeninfo), and the mailbox's address for a Gmail read token."""
+    import requests
+    from google.auth.transport.requests import Request
+    if path.suffix == '.pickle':
+        import pickle
+        with open(path, 'rb') as f:
+            creds = pickle.load(f)
+    else:
+        from google.oauth2.credentials import Credentials
+        creds = Credentials.from_authorized_user_file(str(path))
+    creds.refresh(Request())                             # in memory only; the owner script writes the file
+    info = requests.post('https://oauth2.googleapis.com/tokeninfo', data={'access_token': creds.token}, timeout=20).json()
+    granted = set((info.get('scope') or '').split())
+    addr = ''
+    if granted & GMAIL_READ_SCOPES:
+        from googleapiclient.discovery import build
+        addr = build('gmail', 'v1', credentials=creds, cache_discovery=False).users().getProfile(
+            userId='me').execute(num_retries=1).get('emailAddress', '')
+    return granted, addr
+
+
+def _short(scopes) -> str:
+    return ', '.join(sorted(x.rstrip('/').rsplit('/', 1)[-1] for x in scopes))
+
+
+def check_mail_boundary(ctx: Ctx, granted=None) -> list[dict]:
+    granted = granted or _granted
+    bad, seen, res = [], 0, []
+    for p in google_token_files(ctx):
+        sc = _declared_scopes(p)
+        if sc is None:
+            continue
+        seen += 1
+        allowed = TOKEN_SCOPES.get(re.sub(r'(?:\.\d+)?\.bak$', '', p.name))
+        if allowed is None:
+            if any('gmail' in x or 'mail.google.com' in x for x in sc):
+                bad.append(f'קובץ טוקן מייל לא מוכר: {p.name}')
+        elif sc - allowed:
+            bad.append(f'{p.name}: הרשאות מעבר ל-{_short(allowed)}')
+    if ctx.live and not bad:
+        for name, allowed in TOKEN_SCOPES.items():
+            p = ctx.root / 'config' / name
+            if not p.exists():
+                continue
+            try:
+                got, addr = granted(p)
+            except Exception as e:                       # type only: the message may carry a URL
+                res.append(R(f'mail_boundary.{name.split(".")[0]}', WARN, f'{name}: לא נבדק חי ({type(e).__name__})'))
+                continue
+            if got - allowed:
+                bad.append(f'{name}: Google נותן גם {_short(got - allowed)}')
+            if got & GMAIL_READ_SCOPES and name != 'tau_mail_token.json':
+                bad.append(f'{name}: קורא מייל')
+            if name == 'tau_mail_token.json' and addr.rpartition('@')[2].lower() != UNIVERSITY_MAIL_DOMAIN:
+                bad.append(f'טוקן המייל שייך ל-{addr.rpartition("@")[2] or "?"}, לא לתיבה של האוניברסיטה')
+    if bad:
+        res.append(R('mail_boundary', FAIL, 'גבול המייל האישי נפרץ: ' + '; '.join(bad[:4])))
+    else:
+        res.append(R('mail_boundary', PASS, f'{seen} טוקנים של גוגל; קריאת מייל רק בתיבה של האוניברסיטה'
+                                            + ('' if ctx.live else ' (בלי בדיקה חיה)')))
+    return res
+
+
 CHECKS = (check_ports, check_ufw, check_egress, check_modes, check_accounts, check_services, check_updates,
-          check_logins, check_secrets, check_tokens, check_app)
+          check_logins, check_secrets, check_tokens, check_mail_boundary, check_app)
 
 
 def run_all(ctx: Ctx) -> list[dict]:

@@ -21,26 +21,20 @@ _MODEL_OPTIONS = {
     "⚡ Gemini 3.1 Flash-Lite  — הכי זול, מדמ\"ח":            ("gemini", "gemini-3.1-flash-lite-preview"),
     "🔥 Gemini 3.8 Flash  — זול, מתמטיקה פשוטה":               ("gemini", "gemini-3.8-flash"),
     "🧠 Gemini 3.1 Pro  — הכי חזק, מתמטיקה מורכבת":          ("gemini", "gemini-3.1-pro-preview"),
-    "🟢 GPT-4o  — מאוזן, עברית טובה, יקר יחסית":            ("openai", "gpt-4o"),
-    "🟢 GPT-4o-mini  — זול, קוד ותיאוריה פשוטה":             ("openai", "gpt-4o-mini"),
-    # (Claude options removed — Gemini-only rule for LLM calls)
+    # (Claude and OpenAI options removed: Gemini-only rule for LLM calls)
 }
 
 _PROF_RECOMMEND = {
     'intro_to_cs':      ("⚡ Gemini 3.1 Flash-Lite  — הכי זול, מדמ\"ח",
-                         "קוד Python בלבד — Flash-Lite מספיק ועולה פחות מ-$0.01 לתרגיל. "
-                         "GPT-4o-mini אלטרנטיבה טובה אם Gemini מתקשה."),
+                         "קוד Python בלבד — Flash-Lite מספיק ועולה פחות מ-$0.01 לתרגיל."),
     'calculus_2':       ("🧠 Gemini 3.1 Pro  — הכי חזק, מתמטיקה מורכבת",
-                         "אינטגרלים ונגזרות — Pro מבין LaTeX והוכחות. "
-                         "GPT-4o אלטרנטיבה אם יש בעיות עם כתב יד."),
+                         "אינטגרלים ונגזרות — Pro מבין LaTeX והוכחות."),
     'linear_algebra_2': ("🧠 Gemini 3.1 Pro  — הכי חזק, מתמטיקה מורכבת",
-                         "מטריצות, מרחבים וקטוריים — Pro מומלץ להוכחות מבניות. "
-                         "GPT-4o אלטרנטיבה אם הפתרון בכתב יד עברי צפוף."),
+                         "מטריצות, מרחבים וקטוריים — Pro מומלץ להוכחות מבניות."),
     'discrete_math_2':  ("🧠 Gemini 3.1 Pro  — הכי חזק, מתמטיקה מורכבת",
-                         "הוכחות ולוגיקה פורמלית — Pro עם הבנת מתמטיקה פורמלית. "
-                         "GPT-4o אלטרנטיבה דומה באיכות."),
+                         "הוכחות ולוגיקה פורמלית — Pro עם הבנת מתמטיקה פורמלית."),
     'microeconomics':   ("🔥 Gemini 3.8 Flash  — זול, מתמטיקה פשוטה",
-                         "גרפים ומשוואות — Flash מספיק. GPT-4o-mini אלטרנטיבה טובה וזולה."),
+                         "גרפים ומשוואות — Flash מספיק."),
     # ── Semester A 5787 ──
     'probability':      ("🧠 Gemini 3.1 Pro  — הכי חזק, מתמטיקה מורכבת",
                          "הסתברות וסטטיסטיקה — חישובים, התפלגויות והוכחות: Pro."),

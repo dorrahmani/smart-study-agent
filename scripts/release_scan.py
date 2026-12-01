@@ -34,6 +34,9 @@ FORBIDDEN_FILES = [
     r'service_account[^/]*\.json$',
 ]
 
+# the demo video rendered from docs/demo/scenes.js (scanned as text, invented data) — the one allowed .mp4
+DEMO_ASSET = re.compile(r'^docs/assets/demo\.mp4$')
+
 # ── content patterns ────────────────────────────────────────────────────────
 PATTERNS = [
     ('google-api-key',      r'AIza[0-9A-Za-z_\-]{30,}'),
@@ -94,7 +97,7 @@ ALLOW = {
     'tailnet-host': re.compile(r'^your-server\.your-tailnet\.ts\.net$'),
 }
 
-TEXT_SKIP_EXT = {'.png', '.jpg', '.jpeg', '.gif', '.ico', '.pdf', '.woff', '.woff2', '.ttf', '.zip'}
+TEXT_SKIP_EXT = {'.png', '.jpg', '.jpeg', '.gif', '.mp4', '.ico', '.pdf', '.woff', '.woff2', '.ttf', '.zip'}
 SKIP_DIRS = {'.git', '__pycache__', '.pytest_cache', 'venv', '.venv', 'node_modules'}
 IGNORED_BY_DEFAULT = {'data', 'logs', 'backups'}
 SELF = Path(__file__).resolve()
@@ -127,7 +130,7 @@ def scan(root: Path, include_ignored: bool, extra_values: list[str]) -> list[tup
         if only is not None and rel not in only:
             continue
         for fp in FORBIDDEN_FILES:
-            if re.search(fp, rel):
+            if re.search(fp, rel) and not DEMO_ASSET.match(rel):
                 hits.append((rel, 0, 'forbidden-file', rel))
                 break
         if p.suffix.lower() in TEXT_SKIP_EXT:

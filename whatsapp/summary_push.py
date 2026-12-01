@@ -61,6 +61,14 @@ def push_new(log=print, now: datetime | None = None, summaries: Path | None = No
     if not new:
         log('  → no new summary PDFs for WhatsApp')
         return 0
+    if summaries is None:                                  # away / "no study until X" (agent/quiet_study)
+        try:
+            from agent import quiet_study
+            if quiet_study.active(chat, now):
+                log(f'  → {len(new)} new summaries held back: he is away / asked for no study (on the site meanwhile)')
+                return 0
+        except Exception as e:
+            log(f'  ⚠️ quiet check: {e!r}'[:160])
     ok = 0
     for ck, sub, pdf, key in sorted(new, key=lambda x: x[2].name)[:limit]:
         cname = COURSE_NAMES.get(ck, ck)

@@ -176,9 +176,15 @@ def take(chat: str, now: datetime | None = None, path: Path | None = None) -> tu
     now = now or datetime.now()
     items = _load(path)
     mine = [i for i in items if i['chat'] == chat]
+    try:                                        # away / "no study until X": the study items stay held (agent/quiet_study)
+        from agent import quiet_study
+        wait = [i for i in mine if quiet_study.blocked(i['text'], now, chat)]
+    except Exception:
+        wait = []
+    mine = [i for i in mine if i not in wait]
     if not mine:
         return '', []
-    _save([i for i in items if i['chat'] != chat], path)
+    _save([i for i in items if i['chat'] != chat] + wait, path)
     fresh = [i for i in mine if now.timestamp() - i.get('ts', 0) <= MAX_AGE_H * 3600]
     if len(fresh) < len(mine):
         print(f'  🗑️ catchup: {len(mine) - len(fresh)} held message(s) older than {MAX_AGE_H}h dropped')

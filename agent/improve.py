@@ -592,6 +592,9 @@ def open_backlog(path: Path | None = None) -> list[dict]:
     return [b for b in _read(path or BACKLOG, {}).get('items', []) if b.get('status', 'open') == 'open']
 
 
+_SEV = {'low': 1, 'medium': 2, 'high': 3}
+
+
 def add_backlog(items: list[dict], now: datetime, path: Path | None = None) -> int:
     """Into data/improvement_backlog.json, one entry per problem (the same title again only counts it)."""
     data = _read(path or BACKLOG, {})
@@ -604,12 +607,17 @@ def add_backlog(items: list[dict], now: datetime, path: Path | None = None) -> i
             old['seen'] = old.get('seen', 1) + 1
             old['last'] = now.isoformat(timespec='minutes')
             old['evidence'] = f['evidence'] or old.get('evidence', '')
+            if f.get('severity'):                 # agent/self_review: a repeat keeps the worst severity seen
+                old['severity'] = max(old.get('severity') or 'low', f['severity'], key=_SEV.get)
+            if old.get('status', 'open') != 'open' and f.get('reopen'):   # it came back: a regression
+                old['status'] = 'open'
             continue
         new += 1
         have.append({'id': secrets.token_hex(3), 'title': f['title'], 'kind': f.get('kind', 'fix'),
                      'evidence': f['evidence'], 'change': f['change'],
                      'files': f['files'], 'why_not_auto': f.get('why', ''), 'first': now.isoformat(timespec='minutes'),
-                     'last': now.isoformat(timespec='minutes'), 'seen': 1, 'status': 'open'})
+                     'last': now.isoformat(timespec='minutes'), 'seen': 1, 'status': 'open',
+                     **({'severity': f['severity']} if f.get('severity') in _SEV else {})})
     opened = [b for b in have if b.get('status', 'open') == 'open']
     data['items'] = [b for b in have if b.get('status', 'open') != 'open'][-20:] + opened[-MAX_BACKLOG:]
     _write(path or BACKLOG, data)

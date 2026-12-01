@@ -268,7 +268,15 @@ def answer(text: str, chat: str, now: datetime | None = None) -> tuple[str, str]
     """→ (intent, reply) or None. Never raises."""
     it = intent(text)
     if not it:
-        return None
+        # "איפה ראיתי…" / "מה כתבתי על…" / "מה המרצה אמר על…": the local index (agent/local_search), cited, only
+        # when the best passage has every word of the question; anything less goes to the agent, which has it as a tool
+        try:
+            from agent import local_search
+            said = local_search.recall_answer(text, chat)
+        except Exception as e:
+            print(f'  ⚠️ fastpath recall: {e!r}'[:200])
+            said = None
+        return ('recall', said) if said else None
     now = now or datetime.now()
     name, p = it
     try:

@@ -1677,6 +1677,10 @@ def _plan_and_learn(msg: 'In', u: dict, text: str) -> list['Out'] | None:
     from agent import learn, planner
     from whatsapp import outbox
     if msg.role == 'owner' and not msg.forwarded and not msg.group:
+        from agent import quiet_study                   # "אני בחופשה עכשיו עד ראשון בלי לימודים": recorded (agent/quiet_study)
+        if (qs := quiet_study.route(msg.sender, text)) is not None:
+            audit(msg.sender, 'study_mute', {'text': text[:120]})
+            return [Out('text', qs)]
         from agent import catchup, journal              # 19/11 "מה פספסתי" / "תבטל את מה שעשית"
         if (got := catchup.answer(msg.sender, text)) is not None:
             audit(msg.sender, 'catchup', {'questions': len(got[1])})
@@ -3087,6 +3091,23 @@ def _confirm_action(msg: In, u: dict, p: str) -> list[Out]:
     if u.get('paused'):
         return [Out('text', '⏸️ הסוכן עצור — לא משנה את היומן.')]
     from integrations import gcal
+    if item['kind'] == 'delete_many':                    # one ✅ card for a clean-up (agent/claim_guard)
+        gone, failed = [], []
+        for ev in item.get('events') or []:
+            try:
+                gcal.delete_event(ev['id'], calendar=gcal.cal_of(ev))
+                gone.append(ev.get('summary', ''))
+                audit(msg.sender, 'calendar_delete', {'id': ev.get('id'), 'title': ev.get('summary'), 'bulk': True})
+            except Exception as e:
+                print(f'  ⚠️ bulk delete {ev.get("id")}: {e!r}'[:160])
+                failed.append(ev.get('summary', ''))
+        if gone:
+            from agent import journal
+            journal.record(msg.sender, 'cal_delete', ', '.join(gone)[:200])
+        text = (f'🗑️ נמחקו מהיומן ({len(gone)}):\n' + '\n'.join(f'• {t}' for t in gone)) if gone else ''
+        if failed:
+            text += ('\n' if text else '') + '⚠️ לא הצלחתי למחוק: ' + ', '.join(failed)
+        return [Out('text', text or '👍 לא היה מה למחוק.')]
     ev = item['event']
     if item['kind'] == 'edit':
         from agent import calendar_edit
@@ -3624,6 +3645,9 @@ def _mind_turn(msg: 'In', u: dict, text: str) -> list['Out'] | None:
                 return [Out('buttons', q['text'], buttons=q['buttons'])]
         if not d.get('clarify'):
             return None
+    if msg.role == 'owner' and not msg.group:           # a claim ("deleting now…") needs an executed action or a ✅ card
+        from agent import claim_guard                   # in the same turn (agent/claim_guard.py)
+        outs = claim_guard.check(u, outs, acted=bool(act))
     return outs or None
 
 

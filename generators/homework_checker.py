@@ -17,9 +17,9 @@ from datetime import date as _date
 from pathlib import Path
 from typing import Optional
 
-# LLM = Gemini only (The owner's rule). The Claude/Anthropic paths that used to live
+# LLM = Gemini only (the owner's rule). The Claude/Anthropic paths that used to live
 # here (check fallback + Claude Vision OCR) were replaced by Gemini in 09/2026.
-# OpenAI stays only as an explicit manual choice in the dashboard picker.
+# The OpenAI chat path was removed too (11/2026): a non-Gemini choice maps to Gemini Pro.
 import yaml
 
 # ── Pricing per million tokens (input, output) — same table as the summarizer;
@@ -50,7 +50,7 @@ class HomeworkChecker:
     MODEL_GEMINI_PRO        = 'gemini-3.1-pro-preview'          # Strongest — math
 
     # Course → (provider, model) mapping
-    # 'gemini' → Google Genai SDK  |  'openai' → only when chosen manually in the dashboard
+    # 'gemini' → Google Genai SDK (the only provider; any other choice maps to Gemini Pro)
     _COURSE_CHECK_MODEL = {
         'intro_to_cs':      ('gemini', 'gemini-3.1-flash-lite-preview'),  # Python → Flash-Lite (cheapest)
         'calculus':         ('gemini', 'gemini-3.1-pro-preview'),          # Calculus → Pro
@@ -82,15 +82,7 @@ class HomeworkChecker:
             except ImportError:
                 print('⚠️  google-genai לא מותקן — pip install google-genai')
 
-        # OpenAI client (optional — only if there is a key)
-        self._openai_client = None
-        openai_key = os.getenv('OPENAI_API_KEY')
-        if openai_key:
-            try:
-                import openai as _openai
-                self._openai_client = _openai.OpenAI(api_key=openai_key)
-            except ImportError:
-                print('⚠️  openai לא מותקן — pip install openai')
+        self._openai_client = None                          # Gemini only (no OpenAI chat path)
 
         config_path = Path(__file__).parent.parent / 'config' / 'professors.yaml'
         if not config_path.exists():                       # fresh clone: fall back to the shipped example
@@ -252,8 +244,7 @@ class HomeworkChecker:
             provider, check_model = self._COURSE_CHECK_MODEL.get(
                 course_key, ('gemini', self.MODEL_GEMINI_PRO)
             )
-        # Gemini-only: a stale 'claude' choice (old dashboard state) maps to Gemini Pro,
-        # and so does an OpenAI choice when no OpenAI key is configured.
+        # Gemini-only: a stale 'claude' / 'openai' choice (old dashboard state) maps to Gemini Pro.
         if provider not in ('gemini', 'openai') or \
                 (provider == 'openai' and self._openai_client is None):
             print(f'⚠️  {provider} לא זמין/לא מותר — עובר ל-Gemini Pro')
@@ -283,17 +274,7 @@ class HomeworkChecker:
                 check_tokens_out = len(raw_text) // 4
             check_cost = _calc_cost(check_model, check_tokens_in, check_tokens_out)
         else:
-            # ── OpenAI (GPT-4o / GPT-4o-mini) ────────────────────────────────
-            oai_resp = self._openai_client.chat.completions.create(
-                model=check_model,
-                max_tokens=8000,
-                temperature=0.2,
-                messages=[{'role': 'user', 'content': prompt}],
-            )
-            raw_text         = oai_resp.choices[0].message.content
-            check_tokens_in  = oai_resp.usage.prompt_tokens
-            check_tokens_out = oai_resp.usage.completion_tokens
-            check_cost = _calc_cost(check_model, check_tokens_in, check_tokens_out)
+            raise RuntimeError(f'provider {provider!r} is not allowed: the checker runs on Gemini only')
 
         # ── Aggregate token usage & cost ─────────────────────────────────────
         total_in  = ex_tokens_in  + sol_tokens_in  + check_tokens_in

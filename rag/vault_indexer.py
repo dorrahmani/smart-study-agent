@@ -2,13 +2,13 @@
 rag/vault_indexer.py — Index the entire vault for retrieval.
 
 Two backends:
-  - openai (preferred): text-embedding-3-small (1536-dim, $0.02/1M tokens).
-    Used when OPENAI_API_KEY is set. Cost for full vault is fractions of a cent.
-  - tfidf (fallback, zero deps): TF-IDF over word stems. Used when no API key
+  - gemini (the only embedding model): gemini-embedding-001 (768-dim). Used when GEMINI_API_KEY is set.
+    Cost for the full vault is fractions of a cent.
+  - tfidf (fallback, zero deps): TF-IDF over word stems. Used when there is no Gemini key
     or any error in the embedding pipeline. Works fully offline.
 
 Index files (under DATA_DIR):
-    vault_index.embed.json — OpenAI vectors {meta, chunks: [{stem, vec, ...}]}
+    vault_index.embed.json — Gemini vectors {meta, chunks: [{stem, vec, ...}]}
     vault_index.tfidf.json — TF-IDF state (idf + sparse vectors)
 
 Public API (stable; dashboard imports these):
@@ -36,16 +36,11 @@ from dashboard import vault_reader as vr
 EMBED_PATH = DATA_DIR / 'vault_index.embed.json'
 TFIDF_PATH = DATA_DIR / 'vault_index.tfidf.json'
 
-# Primary embedding backend: Gemini (per project policy: Google only for AI calls).
-# Fallback: OpenAI text-embedding-3-small (if GEMINI_API_KEY missing AND OPENAI_API_KEY set).
-# Final fallback: TF-IDF (zero-dep, offline).
+# Embedding backend: Gemini only (project policy). Without a Gemini key: TF-IDF (zero-dep, offline).
 GEMINI_EMBED_MODEL = 'gemini-embedding-001'   # 768-d, free tier, Hebrew-capable
 GEMINI_EMBED_DIM   = 768
 GEMINI_COST_PER_1M_TOKENS = 0.15  # USD (paid tier; free tier is generous)
 
-EMBED_MODEL = 'text-embedding-3-small'        # legacy OpenAI fallback
-EMBED_DIM   = 1536
-EMBED_COST_PER_1M_TOKENS = 0.02  # USD
 
 _WORD_RE = re.compile(r"[\u0590-\u05FF\w']+", re.UNICODE)
 
@@ -264,12 +259,6 @@ def _embed_query_gemini(query: str) -> list[float] | None:
         return None
 
 
-# ───────────────────────── OpenAI embeddings backend (fallback) ─────────────────────────
-
-def _have_openai() -> bool:
-    return bool(os.getenv('OPENAI_API_KEY'))
-
-
 def _vault_max_mtime() -> float:
     """Latest mtime across all .md files we'd index. Used for staleness check."""
     from config.paths import VAULT_DIR
@@ -282,83 +271,6 @@ def _vault_max_mtime() -> float:
         return 0.0
 
 
-def _build_embed(force: bool = False) -> dict[str, Any]:
-    """Embed the vault with OpenAI. Returns stats dict. Raises on API errors —
-    caller (build_index) catches and falls back to TF-IDF."""
-    if not _have_openai():
-        raise RuntimeError('OPENAI_API_KEY missing')
-
-    # Skip if fresh
-    if not force and EMBED_PATH.exists():
-        try:
-            idx_mtime = EMBED_PATH.stat().st_mtime
-            if idx_mtime >= _vault_max_mtime():
-                meta = json.loads(EMBED_PATH.read_text(encoding='utf-8'))['meta']
-                return {
-                    'chunks':    meta['n_chunks'],
-                    'dim':       meta['dim'],
-                    'model':     meta['model'],
-                    'cost_usd':  meta.get('cost_usd', 0.0),
-                    'cached':    True,
-                    'index_path': str(EMBED_PATH),
-                }
-        except Exception:
-            pass  # treat as stale, rebuild
-
-    chunks = _all_chunks()
-    if not chunks:
-        raise RuntimeError('vault is empty — nothing to embed')
-
-    from openai import OpenAI  # type: ignore
-    client = OpenAI()
-
-    # Batch embed (API supports up to 2048 inputs per call; 100 is safe)
-    BATCH = 100
-    vectors: list[list[float]] = []
-    total_tokens = 0
-    for i in range(0, len(chunks), BATCH):
-        batch = chunks[i:i + BATCH]
-        resp = client.embeddings.create(
-            model=EMBED_MODEL,
-            input=[c['text'] for c in batch],
-        )
-        for d in resp.data:
-            vectors.append(list(d.embedding))
-        total_tokens += getattr(resp.usage, 'total_tokens', 0)
-        print(f'  embedded {i + len(batch)}/{len(chunks)} chunks',
-              file=sys.stderr)
-
-    cost_usd = total_tokens / 1_000_000 * EMBED_COST_PER_1M_TOKENS
-
-    # Strip 'text' from chunks in stored payload (keeps file smaller; we still
-    # need a snippet for context, so keep first 1500 chars max — they're small)
-    stored_chunks = []
-    for c, vec in zip(chunks, vectors):
-        stored_chunks.append({**c, 'vec': vec})
-
-    payload = {
-        'meta': {
-            'model':     EMBED_MODEL,
-            'dim':       EMBED_DIM,
-            'n_chunks':  len(stored_chunks),
-            'tokens':    total_tokens,
-            'cost_usd':  round(cost_usd, 6),
-        },
-        'chunks': stored_chunks,
-    }
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    EMBED_PATH.write_text(json.dumps(payload, ensure_ascii=False),
-                          encoding='utf-8')
-    return {
-        'chunks':     len(stored_chunks),
-        'dim':        EMBED_DIM,
-        'model':      EMBED_MODEL,
-        'cost_usd':   round(cost_usd, 6),
-        'cached':     False,
-        'index_path': str(EMBED_PATH),
-    }
-
-
 def _load_embed_state() -> dict | None:
     if not EMBED_PATH.exists():
         return None
@@ -368,25 +280,11 @@ def _load_embed_state() -> dict | None:
         return None
 
 
-def _embed_query(query: str) -> list[float] | None:
-    """Embed a single query. Returns None on error."""
-    if not _have_openai():
-        return None
-    try:
-        from openai import OpenAI  # type: ignore
-        client = OpenAI()
-        resp = client.embeddings.create(model=EMBED_MODEL, input=[query])
-        return list(resp.data[0].embedding)
-    except Exception as e:
-        print(f'  ⚠️ query embed failed: {e}', file=sys.stderr)
-        return None
-
-
 def _cos_dense(a: list[float], b: list[float]) -> float:
     s = 0.0
     for x, y in zip(a, b):
         s += x * y
-    return s  # both are L2-normalized by OpenAI already
+    return s  # Gemini vectors are L2-normalized when stored
 
 
 def _search_embed(query: str, k: int = 5,
@@ -401,10 +299,9 @@ def _search_embed(query: str, k: int = 5,
     if not state:
         return None
     idx_model = (state.get('meta') or {}).get('model', '').lower()
-    if idx_model.startswith('gemini'):
-        qv = _embed_query_gemini(query)
-    else:
-        qv = _embed_query(query)
+    if not idx_model.startswith('gemini'):
+        return None                                   # an old non-Gemini index: rebuild with Gemini (--build --force)
+    qv = _embed_query_gemini(query)
     if qv is None:
         return None
 
@@ -540,19 +437,12 @@ def _search_tfidf(query: str, k: int = 5,
 # ───────────────────────── public API ─────────────────────────
 
 def build_index(force: bool = False) -> dict[str, Any]:
-    """Build the index. Try Gemini first (project policy), OpenAI second,
-    TF-IDF as final fallback. Each backend handles its own staleness check."""
+    """Build the index: Gemini embeddings (project policy), TF-IDF as the offline fallback."""
     if _have_gemini():
         try:
             return _build_embed_gemini(force=force)
         except Exception as e:
             print(f'  ⚠️ Gemini embedding failed, falling back: {e}',
-                  file=sys.stderr)
-    if _have_openai():
-        try:
-            return _build_embed(force=force)
-        except Exception as e:
-            print(f'  ⚠️ OpenAI embedding failed, falling back to TF-IDF: {e}',
                   file=sys.stderr)
     return _build_tfidf()
 
@@ -601,7 +491,7 @@ def search(query: str, k: int = 5,
         hybrid: if True (default), merges embed + tfidf via reciprocal rank fusion.
                 If False, falls back to embed-only (then tfidf) — old behaviour.
     """
-    have_embed_api = _have_gemini() or _have_openai()
+    have_embed_api = _have_gemini()
     if hybrid:
         # Get more from each side, then RRF-merge to top-k
         K_INNER = max(k * 2, 8)

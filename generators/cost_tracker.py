@@ -140,73 +140,10 @@ def _parse_openai_billing(data: dict, start_date: str, end_date: str) -> dict | 
 # ─────────────────────────────────────────────────────────────────────────────
 
 def fetch_claude_real_cost(start_date: str | None = None, end_date: str | None = None) -> dict | None:
-    """
-    Fetch real Anthropic/Claude usage cost.
-
-    Defaults to current-month-to-date if no dates are given.
-    """
-    try:
-        import requests
-    except ImportError:
-        return None
-
-    api_key = os.getenv("ANTHROPIC_API_KEY", "")
-    if not api_key:
-        return None
-
-    start_date = start_date or _month_start()
-    end_date   = end_date   or _today()
-
-    headers = {
-        "x-api-key":         api_key,
-        "anthropic-version": "2023-06-01",
-        "content-type":      "application/json",
-    }
-
-    by_date: dict[str, float] = {}
-    total_usd = 0.0
-
-    for endpoint in [
-        f"https://api.anthropic.com/v1/usage?start_date={start_date}&end_date={end_date}",
-        f"https://api.anthropic.com/v1/usage/tokens?start_date={start_date}&end_date={end_date}",
-    ]:
-        try:
-            resp = requests.get(endpoint, headers=headers, timeout=10)
-        except Exception:
-            continue
-
-        if resp.status_code == 200:
-            data  = resp.json()
-            daily = data.get("daily", data.get("data", data.get("usage", [])))
-
-            if isinstance(daily, list):
-                for entry in daily:
-                    date_str = entry.get("date") or entry.get("timestamp")
-                    if date_str and len(str(date_str)) == 10:
-                        cost = float(entry.get("cost_usd", entry.get("cost", 0.0)))
-                        by_date[date_str] = round(by_date.get(date_str, 0.0) + cost, 6)
-                        total_usd += cost
-
-            if not by_date:
-                top = data.get("total_cost_usd", data.get("total_cost", data.get("cost_usd")))
-                if top is not None:
-                    total_usd = float(top)
-
-            if by_date or total_usd > 0:
-                return {
-                    "total_usd":  round(total_usd, 4),
-                    "by_date":    by_date,
-                    "currency":   "USD",
-                    "start_date": start_date,
-                    "end_date":   end_date,
-                }
-
+    """Retired: the project's LLM is Gemini only, so there is no Anthropic bill to read. Kept as a stub so old
+    dashboard state does not break."""
     return None
 
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Google Cloud / Gemini
-# ─────────────────────────────────────────────────────────────────────────────
 
 def fetch_google_real_cost(start_date: str | None = None, end_date: str | None = None) -> dict | None:
     """

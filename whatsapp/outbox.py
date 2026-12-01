@@ -502,11 +502,22 @@ def release_deferred(path: Path | None = None, options_path: Path | None = None,
                 continue
         if options_path is None and _settled(item['chat'], item['text']):
             continue                                      # 05/11: The owner closed what this question is about
+        if options_path is None and item['chat'] == owner_chat() and _quiet(item['chat'], item['text']):
+            keep.append(item)                             # away / "no study until Sunday": it waits (agent/quiet_study)
+            continue
         send_options(item['chat'], item['text'], [tuple(b) for b in item['buttons']], options_path, outbox)
         done_chats.add(item['chat'])
         sent += 1
     p.write_text(json.dumps(keep, ensure_ascii=False), encoding='utf-8')
     return sent
+
+
+def _quiet(chat: str, text: str) -> bool:
+    try:
+        from agent import quiet_study
+        return bool(quiet_study.blocked(text, chat=chat))
+    except Exception:
+        return False
 
 
 def _settled(chat: str, text: str) -> bool:

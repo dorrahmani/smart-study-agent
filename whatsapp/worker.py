@@ -496,6 +496,12 @@ def main() -> int:
                     if (nk := noise.blocked(out.text)):
                         print(f'  🔕 {nk}: turned off by the owner — not sent')
                         continue
+                    from agent import quiet_study    # away / "no study until Sunday": nothing about studies
+                    if chat == outbox.owner_chat() and (qk := quiet_study.blocked(out.text, chat=chat)):
+                        print(f'  🌴 {qk}: he is away / asked for no study — not sent: {out.text[:50]!r}')
+                        continue
+                    if chat == outbox.owner_chat() and out.kind == 'text':
+                        out = _c3.Out('text', quiet_study.scrub(out.text, chat=chat))
                     nag = out.kind == 'buttons' and str(out.buttons[0][1]).startswith(('task:', 'sec:odone:'))
                     if out.kind == 'buttons' and not nag and outbox.already_asked(chat, out.text):
                         print(f'  ⏭️ proactive question already asked this week — not sending again')

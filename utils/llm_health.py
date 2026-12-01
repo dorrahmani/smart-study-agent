@@ -150,8 +150,11 @@ OLLAMA = 'http://127.0.0.1:11434'
 
 
 def ollama_ok(model: str = 'qwen2.5:7b', probe=None) -> bool:
-    """May a caller wait on the local model now? Not in a chat turn whose Gemini is out (The owner would wait 22-45 s for a
-    reply that then needs Gemini anyway), and only when the model is already loaded (warm ~3 s; cold ~22 s)."""
+    """May a caller wait on the local model now? Not in a chat turn whose Gemini is out (the owner would wait 22-45 s for a
+    reply that then needs Gemini anyway), and only when the model is already loaded (warm ~3 s; cold ~22 s).
+    OFF unless SSA_LOCAL_LLM=1: the project is Gemini-only by default; the local model is an opt-in offline fallback."""
+    if os.environ.get('SSA_LOCAL_LLM', '0') != '1' and probe is None:
+        return False
     t = TURN.get()
     if t is not None and (t.get('block') or t.get('failed') or t.get('blocked')):
         return False

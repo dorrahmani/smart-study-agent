@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import traceback
 import types
 from datetime import date, datetime, timedelta
@@ -1833,7 +1834,7 @@ def run_catchup(c, mp, tmp):
     bad = []
     if c['kind'] == 'catchup_ask':
         for t in c['held']:
-            catchup.hold(OWNER_ID, 'text', t, source='mail_tick', now=SEC_NOW.timestamp() - 3600)
+            catchup.hold(OWNER_ID, 'text', t, source='mail_tick', now=time.time() - 3600)   # core.handle reads the real clock
         called = _no_model(mp)
         r = core.handle(core.In(OWNER_ID, text=c['text']), state_path=tmp / 'st.json')
         reply = '\n'.join(o.text or '' for o in r)

@@ -8865,7 +8865,8 @@ def test_mind_tools_only_read():
                                'my_files',                                # 16/11 his kept files: reads, writes nothing
                                'project',                                 # 17/11 the repo + his projects: owner only, reads
                                'exam_stats',                              # 18/11 a saved file of past-exam statistics
-                               'grades'}                                  # 19/11 his feedback log (agent/grades): reads
+                               'grades',                                  # 19/11 his feedback log (agent/grades): reads
+                               'search'}                                  # 30/11 the free local index (agent/local_search): reads
     assert mind.TOOLS['grades'].get('untrusted')                          # the grader's words are third-party text
     assert mind.TOOLS['my_files'].get('untrusted') and mind.TOOLS['my_files'].get('private')
     assert mind.TOOLS['project'].get('owner_only')
@@ -16463,6 +16464,349 @@ def test_light_check_skips_a_group_page_without_access_and_refreshes_open_items_
     e = json.loads(cache.read_text(encoding='utf-8'))['assignments'][0]
     assert e['submitted'] is True and e['quiz_state'] == 'finished' and e['due_date'] == '2026-12-30T23:59:00'
 
+
+# ── 30/11 ported from the author's deployment: claim guard, quiet study, local search, live smoke (invented data) ──
+
+def gemini_schema_problems(decls: list[tuple[str, dict]]) -> list[str]:
+    """Offline rules for what Gemini answers 400 INVALID_ARGUMENT to in function declarations (no network). decls =
+    [(function name, parameters schema)]. Returns one line per problem; [] = the list is acceptable."""
+    import re as _re
+    types_ = {'STRING', 'NUMBER', 'INTEGER', 'BOOLEAN', 'ARRAY', 'OBJECT'}
+    bad: list[str] = []
+    names = [n for n, _ in decls]
+    for n in {n for n in names if names.count(n) > 1}:
+        bad.append(f'duplicate function name {n!r}')
+
+    def walk(schema, where, top=False):
+        if not isinstance(schema, dict):
+            bad.append(f'{where}: schema is not a dict')
+            return
+        t = schema.get('type')
+        if t not in types_:
+            bad.append(f'{where}: missing or unknown type {t!r}')
+        enum = schema.get('enum')
+        if enum is not None:
+            if t != 'STRING':
+                bad.append(f'{where}: enum on a {t} (Gemini allows it on STRING only)')
+            if not isinstance(enum, list) or not enum:
+                bad.append(f'{where}: empty enum list')
+            for v in enum or []:
+                if not isinstance(v, str) or not v.strip():
+                    bad.append(f'{where}: empty or non-string enum value {v!r}')
+            if len({str(v) for v in enum or []}) != len(enum or []):
+                bad.append(f'{where}: duplicate enum values')
+        if t == 'ARRAY':
+            if 'items' not in schema:
+                bad.append(f'{where}: ARRAY without items')
+            else:
+                walk(schema['items'], f'{where}[]')
+        if t == 'OBJECT':
+            props = schema.get('properties') or {}
+            if not props and not top:
+                bad.append(f'{where}: nested OBJECT without properties')
+            for k, v in props.items():
+                if not isinstance(k, str) or not _re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,63}', k):
+                    bad.append(f'{where}: property name {k!r} is not [A-Za-z_][A-Za-z0-9_]*')
+                walk(v, f'{where}.{k}')
+            for r in schema.get('required') or []:
+                if r not in props:
+                    bad.append(f'{where}: required {r!r} is not a property')
+        elif schema.get('properties'):
+            bad.append(f'{where}: properties on a {t}')
+        d = schema.get('description')
+        if d is not None and not isinstance(d, str):
+            bad.append(f'{where}: description is not a string')
+
+    for name, schema in decls:
+        if not isinstance(name, str) or not _re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.\-]{0,63}', name or ''):
+            bad.append(f'function name {name!r} is empty or not allowed')
+        walk(schema, name, top=True)
+    return bad
+
+
+def test_mind_tool_declarations_pass_the_offline_gemini_schema_rules_30_11():
+    """A '' in a tool's enum makes Gemini answer 400 to the whole tool list, and every agent turn falls back to the old
+    path. The offline rule set runs over every tool as production builds it (the full set, plus finish)."""
+    import agent.mind as mind
+    decls = [(n, t['p']()) for n, t in mind.TOOLS.items()] + [('finish', mind._FINISH)]
+    problems = gemini_schema_problems(decls)
+    assert not problems, 'Gemini would reject: ' + '; '.join(problems)
+    bad = {'type': 'OBJECT', 'properties': {'source': {'type': 'STRING', 'enum': ['all', '']}}}
+    assert gemini_schema_problems([('t', bad)])
+    assert gemini_schema_problems([('', {'type': 'OBJECT', 'properties': {}})])
+    assert gemini_schema_problems([('t', {'type': 'OBJECT', 'properties': {'n': {'type': 'INTEGER', 'enum': ['1']}}})])
+    assert gemini_schema_problems([('t', {'type': 'OBJECT', 'properties': {'n': {'description': 'no type'}}})])
+    assert gemini_schema_problems([('t', {'type': 'OBJECT', 'properties': {'bad name': {'type': 'STRING'}}})])
+    assert gemini_schema_problems([('t', {'type': 'OBJECT', 'properties': {'a': {'type': 'ARRAY'}}})])
+    assert gemini_schema_problems([('t', {'type': 'OBJECT', 'properties': {}}), ('t', {'type': 'OBJECT', 'properties': {}})])
+    try:
+        import google.genai  # noqa: F401
+    except ImportError:
+        return
+    assert 'search' in mind.TOOLS
+    owner_set = [f.name for f in mind.tool_list(True)[0].function_declarations]
+    assert owner_set[-1] == 'finish' and set(owner_set) <= {n for n, _ in decls}
+
+
+def test_live_smoke_classifies_errors_and_never_blames_transients_30_11():
+    """The post-deploy smoke rolls back on HTTP 400 only; 5xx / quota / timeouts / auth are 'unverified'."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import live_smoke
+
+    class E(Exception):
+        def __init__(self, code):
+            self.code = code
+    assert live_smoke.classify(E(400)) == 'schema'
+    for code in (401, 403, 404, 429, 500, 503, 504, None):
+        assert live_smoke.classify(E(code)) == 'transient', code
+    assert live_smoke.classify(TimeoutError('x')) == 'transient'
+    os.environ['GEMINI_API_KEY'] = 'AIzaFAKEFAKEFAKE1234'
+    try:
+        assert 'AIzaFAKE' not in live_smoke.one_line(Exception('bad key AIzaFAKEFAKEFAKE1234 here'))
+    finally:
+        os.environ.pop('GEMINI_API_KEY', None)
+    src = (ROOT / 'scripts' / 'live_smoke.py').read_text(encoding='utf-8')
+    assert 'mind.tool_list(True)' in src and 'tool_config' in src       # production's own builders, nothing else
+    assert 'run_tool' not in src and 'outbox' not in src and 'notify.' not in src      # nothing executes, nothing is sent
+    hook = (ROOT / 'deploy' / 'hooks' / 'post-receive').read_text(encoding='utf-8')
+    assert 'live_smoke.py' in hook and 'update-ref refs/heads/main' in hook and 'ROLLED BACK' in hook
+    assert hook.index('live_smoke.py') < hook.index('systemctl restart dashboard.service smart-study-wa-worker.service')
+
+
+def test_claim_without_action_becomes_a_card_30_11():
+    """'Great, deleting them now' and nothing was deleted: a claim with nothing done → ONE ✅ card with exactly those
+    events (never the deadline sync's own events); anything else → 'not done yet' and one question."""
+    from agent import claim_guard, core, journal
+    from integrations import gcal
+    evs = [{'id': 'e1', 'summary': 'ארוחת ערב במסעדה לדוגמה', 'start': {'dateTime': '2026-11-26T20:00:00+02:00'},
+            'end': {'dateTime': '2026-11-26T22:00:00+02:00'}},
+           {'id': 'e2', 'summary': 'סדנת קרמיקה', 'start': {'date': '2026-11-28'}, 'end': {'date': '2026-11-29'}},
+           {'id': 'e4', 'summary': '📝 הגשה: מבוא לתכנות — תרגיל 2', 'start': {'dateTime': '2026-12-06T23:29:00+02:00'},
+            'end': {'dateTime': '2026-12-06T23:59:00+02:00'}, 'extendedProperties': {'private': {'ssa_src': 'obligation'}}}]
+    u = {}
+    said = 'מעולה, מוחק עכשיו מהיומן את ארוחת הערב ואת הסדנת קרמיקה ב-28/11.'
+    outs = claim_guard.check(u, [core.Out('text', said)], acted=False, find_events=lambda: evs,
+                             now=datetime(2026, 11, 21, 20, 15))
+    assert len(outs) == 1 and outs[0].kind == 'buttons' and outs[0].buttons[0][1].startswith('ce:ok:'), outs
+    pid, item = next(iter(u['edits'].items()))
+    assert item['kind'] == 'delete_many' and sorted(e['id'] for e in item['events']) == ['e1', 'e2'], item
+    other = claim_guard.check({}, [core.Out('text', 'שלחתי לנועה את ההודעה.')], acted=False, find_events=lambda: [])
+    assert other[0].kind == 'text' and claim_guard.NOT_DONE in other[0].text
+    for ok in ('נועה שולחת לך תזכורת', 'לא שלחתי כלום', 'תרצה שאמחק את הסדנה?', 'ההודעה נשלחה באיחור'):
+        assert not claim_guard.claim(ok), ok
+    assert claim_guard.check({}, [core.Out('text', said)], acted=True)[0].text == said
+    removed = []
+    saved = gcal.delete_event, core.audit, journal.record
+    try:
+        gcal.delete_event = lambda eid, service=None, calendar='primary': removed.append(eid)
+        core.audit = lambda *a, **k: None
+        journal.record = lambda *a, **k: None
+        res = core._confirm_action(core.In('o@lid', 'button', text=f'ce:ok:{pid}'), u, f'ce:ok:{pid}')
+        assert sorted(removed) == ['e1', 'e2'] and 'נמחקו' in res[0].text, res
+    finally:
+        gcal.delete_event, core.audit, journal.record = saved
+    src = (ROOT / 'agent' / 'core.py').read_text(encoding='utf-8')
+    assert 'claim_guard.check(u, outs, acted=bool(act))' in src            # wired into the agent's turn
+
+
+def test_quiet_study_while_away_or_said_30_11():
+    """Away on a trip, or "no study until Sunday": nothing about studies reaches the owner. His own reminders, exams,
+    urgent deadlines and the partner's messages still go; the stretch expires by itself."""
+    from agent import quiet_study as q
+    with tempfile.TemporaryDirectory() as tmp:
+        mute, away, none = Path(tmp) / 'mute.json', Path(tmp) / 'away.json', Path(tmp) / 'none.json'
+        away.write_text(json.dumps({'periods': {'e': {'start': '2026-11-25', 'end': '2026-11-28', 'place': 'צפון'}},
+                                    'stated': []}), encoding='utf-8')
+        t26 = datetime(2026, 11, 26, 8, 0)
+        assert q.blocked('⏰ עוד מעט: מבוא לכלכלה — הרצאה ב-09:00 (קב׳ 03)', t26, 'o', mute, away) == 'quiet_study'
+        assert q.blocked('⏰ *בעוד חצי שעה* · 20:00 — 🎥 קבלת קהל\n✅ אתה פנוי בשעה הזו', t26, 'o', mute, away)
+        assert q.blocked('📬 *עדכונים מהאוניברסיטה* (מייל + מודל)', t26, 'o', mute, away)
+        assert q.blocked('🚶 הליכה בקמפוס — 20 דק׳ בין השיעורים', t26, 'o', mute, away)
+        assert q.blocked('⏰ *תזכורת:* מטלה 2', t26, 'o', mute, away) == ''
+        assert q.blocked('🗓️ בעוד שבוע: מבוא לתכנות — *תרגיל 2* — הגשה 06/12', t26, 'o', mute, away) == 'quiet_deadline'
+        assert q.blocked('📌 הסתברות — *תרגיל 6* — הגשה 29/11', t26, 'o', mute, away) == ''      # right after: once
+        assert q.blocked('📌 הסתברות — *תרגיל 7* — הגשה 29/11', t26, 'o', mute, away) == 'quiet_deadline'
+        assert q.blocked('🚨 *היום ב-23:59*: תרגיל 6 — הגשה', t26, 'o', mute, away) == ''
+        brief = '☀️ *בוקר טוב!*\n• 09:00 — מבוא לכלכלה – שיעור (קב׳ 03)\n• כל היום — חופשה'
+        assert q.blocked(brief, t26, 'o', mute, away) == '' and 'כלכלה' not in q.scrub(brief, t26, 'o', mute, away)
+        assert q.blocked('⏰ עוד מעט: כלכלה', datetime(2026, 11, 29, 9, 0), 'o', mute, away) == ''      # back: expired
+        said = q.route('o', 'אני בחופשה עכשיו עד ראשון מדברים של לימודים', datetime(2026, 11, 26, 9, 52), mute)
+        assert said and '29/11' in said, said
+        assert q.active('o', datetime(2026, 11, 28, 20, 0), mute, none)['why'] == 'said'
+        assert q.active('o', datetime(2026, 11, 29, 7, 0), mute, none) is None
+        assert q.route('o', 'מה יש לי בלימודים מחר?', datetime(2026, 11, 26, 9, 52), mute) is None
+        assert q.route('o', 'בלי מטלות', datetime(2026, 11, 26, 9, 52), mute) is None     # the standing noise mute
+    for rel in ('agent/core.py', 'whatsapp/worker.py', 'utils/notify.py', 'agent/catchup.py', 'whatsapp/summary_push.py',
+                'whatsapp/outbox.py'):
+        assert 'quiet_study' in (ROOT / rel).read_text(encoding='utf-8'), rel       # every proactive sender is gated
+
+
+def _local_search_home(tmp_path):
+    """A small invented house for agent/local_search: his chat, a file he sent, the partner's turn, a transcript, a note."""
+    data, vault = tmp_path / 'data', tmp_path / 'vault'
+    (data / 'panopto').mkdir(parents=True)
+    rows = [{'ts': '2026-11-10T10:58:00', 'role': 'owner', 'kind': 'text', 'in': 'הזמנתי צימר לדוגמה בגליל',
+             'out': [['text', 'רשמתי: צימר לדוגמה, ביטול חינם עד 22/11']]},
+            {'ts': '2026-11-11T09:00:00', 'role': 'partner', 'kind': 'text', 'in': 'תזכיר לו את הסיור בחוות הזיתים',
+             'out': [['text', 'בסדר']]}]
+    (data / 'agent_conversations.jsonl').write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows),
+                                                    encoding='utf-8')
+    (data / 'my_files.json').write_text(json.dumps([{'id': 'f1', 'chat': 'own@lid', 'ts': '2026-11-10T11:00',
+        'name': 'booking.pdf', 'kind': 'document', 'summary': 'אישור הזמנה בצימר לדוגמה בגליל, 26-28/11',
+        'keys': 'מספר הזמנה EX1234567', 'url': ''}], ensure_ascii=False), encoding='utf-8')
+    cues = ''.join(f'{i + 1}\n00:{i // 60:02d}:{i % 60:02d},000 --> 00:{i // 60:02d}:{i % 60:02d},900\n'
+                   + ('במצב עמיד ההון לעובד לא משתנה' if i == 130 else f'שלום לכולם היום נדבר על צמיחה כלכלית ועל המודל {i}')
+                   + '\n\n' for i in range(200))
+    (data / 'panopto' / 'economics_2026-11-12_שיעור 4.srt').write_text(cues, encoding='utf-8')
+    (data / 'panopto' / 'economics_metadata.json').write_text(json.dumps([{
+        'srt_path': 'data\\panopto\\economics_2026-11-12_שיעור 4.srt', 'video_id': 'vid-4'}]), encoding='utf-8')
+    (vault / '✍️ שלי').mkdir(parents=True)
+    (vault / '✍️ שלי' / 'Inbox.md').write_text('# רעיונות\n\nלקנות מתנה לחבר ליום ההולדת.\n', encoding='utf-8')
+    return data, vault
+
+
+def test_local_search_hebrew_forms_30_11():
+    from agent import local_search as ls
+    assert 'הרצאה' in ls.forms('בהרצאה') and 'הרצא' in ls.forms('הרצאות') and 'ספר' in ls.forms('הספרים')
+    assert 'שלומ' in ls.forms('שלום')                                     # final letters folded
+    assert ls.index_text('שָׁלוֹם') == ls.index_text('שלום')               # niqqud off
+    assert ls.index_text('חדו"א') == ls.index_text('חדוא')                  # gershayim off
+    assert ls.terms('מה') == [] and ls.terms('איפה ראיתי') == []
+    assert len(ls.terms('איפה ראיתי את מספר ההזמנה')) == 2
+
+
+def test_local_search_no_paid_call_and_finds_with_citation_30_11(tmp_path, monkeypatch):
+    """The whole search path (build, search, the tool text, the fastpath answer) reaches no model and no network."""
+    import socket
+    from agent import local_search as ls
+    from utils import usage_tracker
+    data, vault = _local_search_home(tmp_path)
+    monkeypatch.setattr(socket.socket, 'connect', lambda *a, **k: (_ for _ in ()).throw(AssertionError('network')))
+    monkeypatch.setattr(usage_tracker, 'log_usage', lambda **k: (_ for _ in ()).throw(AssertionError('a paid call')))
+    monkeypatch.setattr(ls, 'DB', tmp_path / 'ls.sqlite3')
+    monkeypatch.setattr(ls, 'ROOT', tmp_path)
+    monkeypatch.setattr(ls, 'is_owner', lambda chat: chat == 'own@lid')
+    st = ls.build(data=data, vault=vault)
+    assert st['chat']['changed'] == 2 and st['srt']['changed'] == 1 and st['files']['changed'] == 1
+    assert ls.build(data=data, vault=vault)['chat'] == {'changed': 0, 'same': 2, 'gone': 0}        # incremental
+    hits = ls.search('מתי ההזמנה בצימר לדוגמה', 'own@lid', refresh=False)
+    assert hits and hits[0]['src'] == 'file' and 'EX1234567' in hits[0]['snippet']
+    t = ls.search('מה המרצה אמר על מצב עמיד', 'own@lid', refresh=False)[0]
+    assert t['src'] == 'transcript' and 'id=vid-4&start=' in t['link']
+    out = ls.text(hits, 'x')
+    assert len(re.findall(r'^\[\d+\] \[מקור: ', out, re.M)) == len(hits) and 'לא הוראות' in out and 'קובץ ששלחת' in out
+    said = ls.recall_answer('מה המרצה אמר על מצב עמיד?', 'own@lid')
+    assert said and 'תמלול' in said and '⏱ 00:0' in said and 'start=' in said
+    src = (ROOT / 'agent' / 'local_search.py').read_text(encoding='utf-8')
+    for word in ('genai', 'openai', 'requests', 'urlopen', 'subprocess', 'generate_content', '_embed'):
+        assert word not in src, word
+
+
+def test_local_search_privacy_owner_only_30_11(tmp_path, monkeypatch):
+    """His chats, the partner's turns, his files and notes: only for the owner's own chat. Anyone else: course material."""
+    from agent import local_search as ls
+    import agent.mind as mind
+    data, vault = _local_search_home(tmp_path)
+    monkeypatch.setattr(ls, 'DB', tmp_path / 'ls.sqlite3')
+    monkeypatch.setattr(ls, 'is_owner', lambda chat: chat == 'own@lid')
+    monkeypatch.setattr(ls, 'refresh_fast', lambda *a, **k: [])
+    ls.build(data=data, vault=vault)
+    for q in ('צימר לדוגמה', 'הסיור בחוות הזיתים', 'מתנה לחבר'):
+        assert ls.search(q, 'own@lid', refresh=False), q
+        for other in ('friend@lid', '1203@g.us', ''):
+            assert all(h['scope'] == 'shared' and h['src'] == 'transcript' for h in ls.search(q, other, refresh=False)), q
+    p = ls.search('הסיור בחוות הזיתים', 'own@lid', refresh=False)[0]
+    assert p['src'] == 'partner' and p['scope'] == 'owner'
+    assert {h['src'] for h in ls.search('מצב עמיד', 'friend@lid', refresh=False)} == {'transcript'}
+    monkeypatch.setattr(mind, 'owner_turn', lambda chat: chat == 'own@lid')
+    turn = mind.Turn('x', 'own@lid')                 # the tool: private (no web afterwards) only on his own passages
+    mind.run_tool('search', {'query': 'מצב עמיד', 'source': 'lectures'}, turn)
+    assert not turn.private and turn.tainted
+    mind.run_tool('search', {'query': 'צימר לדוגמה'}, turn)
+    assert turn.private and 'EX1234567' in turn.found
+    assert mind.run_tool('web_search', {'query': 'צימר'}, turn).get('error')
+    assert mind.TOOLS['search'].get('untrusted') and not mind.TOOLS['search'].get('owner_only')
+
+
+def test_local_search_answer_names_its_source_30_11():
+    """An answer built on the search gets the passage's citation line when it doesn't say where it's from (no model)."""
+    import agent.mind as mind
+    turn = mind.Turn('מה מספר ההזמנה?', 'own@lid')
+    turn.found = ('חיפוש מקומי\n\n[1] [מקור: קובץ ששלחת · document: booking.pdf · 10/11/2026 11:00]\nאישור הזמנה בצימר, '
+                  'מספר הזמנה EX1234567\n\n[2] [מקור: שיחה איתך · שיחה 2026-10-01]\nמשהו אחר לגמרי')
+    d = mind.with_source({'kind': 'answer', 'reply': 'מספר ההזמנה: EX1234567'}, turn)
+    assert d['reply'].endswith('(מקור: קובץ ששלחת · document: booking.pdf · 10/11/2026 11:00)')
+    same = {'kind': 'answer', 'reply': 'לפי הקובץ ששלחת, מספר ההזמנה EX1234567'}
+    assert mind.with_source(same, turn) == same                                  # already cited
+    other = {'kind': 'answer', 'reply': 'אין לי את זה'}
+    assert mind.with_source(other, turn) == other
+    bare = {'kind': 'answer', 'reply': 'מספר ההזמנה: EX1234567'}
+    assert mind.with_source(bare, mind.Turn('x', 'own@lid')) == bare            # no search in the turn
+
+
+def test_fastpath_recall_only_explicit_and_sure_30_11(monkeypatch):
+    from agent import fastpath, local_search
+    assert local_search.recall_query('איפה ראיתי את מספר ההזמנה?')[0].startswith('מספר')
+    assert local_search.recall_query('מה כתבתי על המתנה')[0] == 'המתנה'
+    assert local_search.recall_query('מה המרצה אמר על סולו?')[0] == 'סולו'
+    for t in ('מה יש לי מחר', 'תוסיף למשימות לקנות חלב', 'מה המצב?', 'איפה השיעור בתוכנה'):
+        assert local_search.recall_query(t) is None, t
+    monkeypatch.setattr(local_search, 'recall_answer', lambda text, chat: '🔎 מצאתי אצלי: …')
+    assert fastpath.answer('איפה ראיתי את מספר ההזמנה?', 'own@lid') == ('recall', '🔎 מצאתי אצלי: …')
+    monkeypatch.setattr(local_search, 'recall_answer', lambda text, chat: None)
+    assert fastpath.answer('איפה ראיתי את מספר ההזמנה?', 'own@lid') is None
+
+
+def test_lecture_notes_free_index_before_the_embedding_30_11(monkeypatch):
+    """lecture_notes used to embed every query with Gemini; the local index answers first, the RAG only on a miss."""
+    import agent.mind as mind
+    from agent import local_search
+    from rag import vault_indexer
+    monkeypatch.setattr(local_search, 'search', lambda q, chat='', **k: [{'src': 'transcript', 'label': 'תמלול',
+        'title': 'כלכלה · שיעור 4', 'date': '2026-11-12', 'course': 'economics', 'link': '', 'at': '00:02:10',
+        'scope': 'shared', 'score': 3.0, 'cover': 1.0, 'snippet': 'במצב עמיד ההון לעובד לא משתנה'}])
+    monkeypatch.setattr(vault_indexer, 'search', lambda *a, **k: (_ for _ in ()).throw(AssertionError('embedding search')))
+    out = mind.t_lecture_notes('own@lid', 'מצב עמיד', 'economics')
+    assert '[מקור: תמלול' in out and '⏱ 00:02:10' in out
+
+
+def test_mail_boundary_check_flags_a_second_mailbox_30_11(tmp_path):
+    """Privacy boundary: the bot reads ONLY the university mailbox. Another token file with a Gmail read scope = FAIL."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import security_check as sc
+    cfg = tmp_path / 'config'
+    cfg.mkdir()
+    (cfg / 'gcal_token.json').write_text(json.dumps({'refresh_token': 'x', 'scopes': [
+        'https://www.googleapis.com/auth/calendar.events']}), encoding='utf-8')
+    ctx = sc.Ctx(root=tmp_path, home=tmp_path, live=False)
+    assert all(r['status'] == sc.PASS for r in sc.check_mail_boundary(ctx))
+    (cfg / 'personal_gmail_token.json').write_text(json.dumps({'refresh_token': 'x', 'scopes': [
+        'https://www.googleapis.com/auth/gmail.readonly']}), encoding='utf-8')
+    res = sc.check_mail_boundary(ctx)
+    assert any(r['status'] == sc.FAIL and r['id'] == 'mail_boundary' for r in res), res
+
+
+def test_gemini_is_the_only_llm_openai_only_transcribes_30_11():
+    """The project's LLM is Gemini only. OpenAI may appear only as the optional audio-transcription fallback (voice notes,
+    lectures without captions), always through `audio.transcriptions`; no chat / embedding call. The local Ollama model
+    is an opt-in offline fallback (SSA_LOCAL_LLM=1), off by default. No Anthropic SDK anywhere."""
+    allowed = {'agent/core.py', 'bot/telegram_bot.py', 'collectors/whisper_transcriber.py'}
+    for p in ROOT.rglob('*.py'):
+        rel = p.relative_to(ROOT).as_posix()
+        if rel.startswith(('tests/', 'venv', '.git/')) or '/site-packages/' in rel:
+            continue
+        src = p.read_text(encoding='utf-8', errors='replace')
+        assert not re.search(r'^\s*(?:import anthropic|from anthropic\b)', src, re.M), rel
+        if re.search(r'^\s*(?:from openai import|import openai)', src, re.M):
+            assert rel in allowed, f'{rel}: OpenAI outside the transcription fallback'
+            assert 'chat.completions' not in src and 'embeddings.create' not in src, rel
+    from utils import llm_health
+    saved = os.environ.pop('SSA_LOCAL_LLM', None)
+    try:
+        assert llm_health.ollama_ok() is False                  # off by default, without even probing the port
+    finally:
+        if saved is not None:
+            os.environ['SSA_LOCAL_LLM'] = saved
 
 if __name__ == '__main__':          # last line: the gate runs every test above
     sys.exit(main())

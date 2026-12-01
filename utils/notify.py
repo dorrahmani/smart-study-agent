@@ -165,7 +165,13 @@ def _muted(text: str) -> str:
     agent/noise. → the kind, or ''. Never breaks a send."""
     try:
         from agent import noise
-        return noise.blocked(text)
+        if (k := noise.blocked(text)):
+            return k
+    except Exception:
+        pass
+    try:                                      # away / "no study until X" (owner only): agent/quiet_study
+        from agent import quiet_study
+        return quiet_study.blocked(text)
     except Exception:
         return ''
 
