@@ -9,7 +9,7 @@ idna==3.20
 linkpreview==0.12.1
 neonize==0.5.2
 phonenumbers==9.0.40
-pillow==12.3.0
+pillow==13.0.0
 protobuf==7.36.2
 python-magic==0.4.27
 requests==2.34.2
