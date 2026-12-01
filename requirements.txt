@@ -27,7 +27,7 @@ python-dotenv==1.0.0
 pandas==2.1.4
 
 # Document Generation
-markdown==3.5.1
+markdown==3.11.4
 weasyprint>=70.0  # Markdown -> PDF
 reportlab==4.0.7
 
