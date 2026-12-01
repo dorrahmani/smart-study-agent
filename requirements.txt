@@ -32,7 +32,7 @@ weasyprint>=70.0  # Markdown -> PDF
 reportlab==4.0.7
 
 # Utils
-tqdm==4.66.1
+tqdm==4.66.3
 python-dateutil==2.8.2
 
 # accurate Asia/Jerusalem DST for schedule matching (panopto_collector._to_israel_local)
