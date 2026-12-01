@@ -86,7 +86,7 @@ pypdf==6.21.4
 pypdfium2==5.8.0
 pyphen==0.17.2
 python-dateutil==2.9.0.post0
-python-dotenv==1.2.2
+python-dotenv==1.2.4
 python-multipart==0.0.32
 python-telegram-bot==21.11.1
 pytz==2026.2
