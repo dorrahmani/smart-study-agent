@@ -109,7 +109,7 @@ tenacity==9.1.4
 tinycss2==1.5.1
 tinyhtml5==2.1.0
 toml==0.10.2
-tqdm==4.67.3
+tqdm==4.70.1
 typing-inspection==0.4.2
 typing_extensions==4.16.0
 tzdata==2026.2
