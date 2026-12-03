@@ -1,0 +1,57 @@
+# WhatsApp through Green API (WA_TRANSPORT=green_api) — the alternative to smart-study-wa-bridge; run one of the two.
+# Polls Green API for incoming messages (no open port, no public endpoint) and sends the outbox through its HTTP API.
+# Isolated like the bridge: its own venv (venv_wa + requests), sees only whatsapp/, venv_wa and its data dirs; /home is
+# otherwise an empty tmpfs, so .env and the API keys do not exist for it. Env file: config/wa_greenapi.env (600)
+# holding only GREEN_API_ID_INSTANCE, GREEN_API_TOKEN_INSTANCE, GREEN_API_URL, GREEN_API_MEDIA_URL, WA_ALLOWED and
+# optionally WA_PAIR_SECRET. Paths assume the user `ubuntu` and ~/smart_study_agent: change them if yours differ.
+#   python3.12 -m venv venv_wa && venv_wa/bin/pip install requests
+[Unit]
+Description=Smart Study WhatsApp via Green API (sandboxed)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/smart_study_agent
+EnvironmentFile=/home/ubuntu/smart_study_agent/config/wa_greenapi.env
+ExecStart=/home/ubuntu/smart_study_agent/venv_wa/bin/python -m whatsapp.providers.green_api
+Restart=on-failure
+UMask=0077
+RestartSec=20
+Environment=PYTHONIOENCODING=utf-8
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=WA_DATA_DIR=/home/ubuntu/smart_study_agent/data
+Environment=GREEN_API_ENV_FILE=/dev/null
+
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/smart_study_agent/whatsapp
+BindReadOnlyPaths=/home/ubuntu/smart_study_agent/venv_wa
+BindPaths=/home/ubuntu/smart_study_agent/data/wa_bridge
+BindPaths=/home/ubuntu/smart_study_agent/data/wa_spool
+BindPaths=/home/ubuntu/smart_study_agent/data/wa_outbox
+BindPaths=/home/ubuntu/smart_study_agent/data/wa_media
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

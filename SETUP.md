@@ -1,6 +1,6 @@
 # 🛠️ Setup, step by step
 
-The easy way: open Claude Code (or another coding assistant) in the folder and ask: "Read README.md and SETUP.md and walk me through the setup step by step, path A. I type the passwords and keys myself in .env, not in the chat."
+The easy way: open the folder in Claude Code and say **"I want to set this up"** (or type `/setup`). It runs the guided setup in `.claude/commands/setup.md`: it asks your choices, does the steps with you and checks each one. You type the passwords and keys yourself in `.env`, never in the chat.
 
 You can also do it on your own. After every step run `python scripts/setup_check.py`. It knows which path you are on (`SSA_STUDY`) and checks only what that path needs.
 
@@ -15,7 +15,7 @@ You can also do it on your own. After every step run `python scripts/setup_check
 
 | Option | Good for | Notes |
 |---|---|---|
-| **A server** (recommended): Oracle Cloud Always Free, Ubuntu 22.04 ARM | An assistant that is available 24/7 | Free. `docs/RUNBOOK.md` §3 = build from scratch |
+| **A server** (recommended): Oracle Cloud Always Free, Ubuntu 22.04+ ARM, or any Ubuntu VPS | An assistant that is available 24/7 | Free on Oracle. Step by step: [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) |
 | **Your computer** (Windows/Mac/Linux) | Trying it out, developing | The bot answers only while the computer is on |
 
 You need **Python 3.12** (3.11 at the least) and **git**.
@@ -51,6 +51,9 @@ Every variable is explained in `.env.example` (part A). The minimum:
 > ⚠️ Never send `.env` to anyone, paste it in a chat or upload it to git. On the server: `chmod 600 .env`.
 
 ## A3. WhatsApp (your number)
+
+Two connectors, chosen with `WA_TRANSPORT` in `.env`; [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) compares them
+(cost, ban risk, setup) and has the Green API steps. Below: the built-in bridge (`WA_TRANSPORT=bridge`, the default).
 
 The bot is a **linked device** (like WhatsApp Web) of a WhatsApp number (`WA_BOT_NUMBER`), and you write to it from your own number (`WA_OWNER`). You need a **separate number for the bot** (a second SIM or a cheap eSIM): the bridge ignores messages sent from the account it is linked to, so on the same number it will not hear you. This is also an unofficial library (neonize), and if a number gets banned, better that it is the bot's number and not yours.
 

@@ -95,7 +95,7 @@ def _check_whatsapp() -> None:
     try:
         from whatsapp import outbox
         if not outbox.enabled():
-            _push('WhatsApp', '⛔', 'WA_TRANSPORT אינו bridge — התראות לא ייצאו', urgency=2)
+            _push('WhatsApp', '⛔', 'WA_TRANSPORT אינו bridge / green_api — התראות לא ייצאו', urgency=2)
         elif not outbox.owner_chat():
             _push('WhatsApp', '⛔', 'אין צ׳אט בעלים רשום לגשר', urgency=2)
         else:

@@ -3959,7 +3959,8 @@ def test_media_goes_as_video_or_photo_not_a_file():
             outbox.send_media('owner@lid', f, 'כיתוב', wait=0, outbox=o)
             job = json.loads(next(o.glob('*.json')).read_text(encoding='utf-8'))
             assert job['kind'] == want and job['text'] == 'כיתוב', (name, job['kind'])
-    src = (ROOT / 'whatsapp' / 'bridge.py').read_text(encoding='utf-8')
+    src = ''.join((ROOT / 'whatsapp' / f).read_text(encoding='utf-8')         # 02/12 the sends moved to whatsapp/providers
+                  for f in ('bridge.py', 'providers/linked_device.py', 'providers/base.py'))
     assert 'client.send_video' in src and "sending as a document" in src
 
 
@@ -13640,8 +13641,9 @@ def test_friends_helper_bridge_gate_17_11():
     assert sp['tags_other'] and sp['reply_to_other'] and not sp['tagged']
     sp = b.friend_spool('m1', GID, {'555'}, '555@lid', 'ומה עם זה?', [], own, type('C', (), {'participant': '88001122@lid'})())
     assert sp['reply_to_bot'] and not sp['reply_to_other']
-    src = (ROOT / 'whatsapp' / 'bridge.py').read_text(encoding='utf-8')
-    assert "event[0] == 'friend'" in src and 'reply_message(job.get' in src and "to.Server == 'g.us'" in src
+    src = ''.join((ROOT / 'whatsapp' / f).read_text(encoding='utf-8')         # 02/12 the sends moved to whatsapp/providers
+                  for f in ('bridge.py', 'providers/linked_device.py', 'providers/base.py'))
+    assert "event[0] == 'friend'" in src and 'self.reply_message(text, quote)' in src and "'Server', '') == 'g.us'" in src
 
 
 def test_friends_helper_owners_controls_17_11(tmp_path, monkeypatch):

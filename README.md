@@ -16,9 +16,37 @@ own number and your own server. Nothing goes out without your ✅.**
 
 ![An animated demo in Hebrew: six short chats with the assistant](docs/assets/demo.gif)
 
-*Demo with invented data, 56 seconds, in Hebrew (the bot speaks Hebrew). [Watch the MP4](docs/assets/demo.mp4) ·
-**[English-caption version](docs/assets/demo.en.mp4)** ([GIF](docs/assets/demo.en.gif)) · re-render either from
-[docs/demo/](docs/demo/).*
+*Demo with invented data, under a minute, in Hebrew (the bot speaks Hebrew). **[Watch the MP4 with a Hebrew
+voice-over](docs/assets/demo.mp4)** · [English version with English narration](docs/assets/demo.en.mp4)
+([GIF](docs/assets/demo.en.gif)) · re-render either from [docs/demo/](docs/demo/).*
+
+## 🚀 Start here: set it up with Claude
+
+This repo is made for people who use **[Claude Code](https://claude.com/claude-code)**. Clone it, open the folder in
+Claude Code and say:
+
+> **I want to set this up**
+
+(or type `/setup`). Claude walks you through it step by step: it asks your choices (server, WhatsApp connector,
+assistant only or with studies), runs the commands with you, checks each step with `scripts/setup_check.py`, and
+never asks you to paste a key or password into the chat: you put those in `.env` yourself. The guide it follows is
+[.claude/commands/setup.md](.claude/commands/setup.md), and the rules it keeps are in [CLAUDE.md](CLAUDE.md).
+
+### Prerequisites
+
+| You need | Why | Cost | Guide |
+|---|---|---|---|
+| **Claude Code** | runs the guided setup with you | your Claude plan | [claude.com/claude-code](https://claude.com/claude-code) |
+| **A Google account + a [Gemini API key](https://aistudio.google.com/apikey)** | Gemini is the only LLM the assistant uses | ~$3-10/month for the assistant, hard caps built in | [COSTS](docs/COSTS.md) · optional [Gemini Pro subscription path](docs/COSTS.md#5-the-subscription-option-optional-off-by-default) |
+| **A server that is always on** | the bot must stay online | $0 on Oracle Cloud Always Free (ARM), or any Ubuntu 22.04+ VPS | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) |
+| **A dedicated WhatsApp number for the bot** | the bot is its own WhatsApp account; you write to it from your own number | a cheap prepaid SIM (or eSIM) | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) |
+| **A WhatsApp connector**: the built-in linked-device bridge, or Green API | how the server talks to that number | bridge $0 · Green API: a paid plan | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md#which-connector) |
+| **Google Calendar** | events, reminders, deadlines | $0 | [SETUP.md §A4](SETUP.md#a4-google-calendar) |
+| Tailscale *(optional)* | reach the dashboard privately, no open ports | $0 personal plan | [SERVER_SETUP §6](docs/SERVER_SETUP.md#6-optional-tailscale) |
+| NotebookLM *(optional, study layer)* | a notebook per course for study questions | $0 | [SETUP.md §B4](SETUP.md#b4-notebooklm) |
+
+Use a **separate number** for the bot, never your main one: both connectors are unofficial ways to use WhatsApp, so the
+number can be banned, and the bot does not hear messages from its own account anyway.
 
 ## Why
 
@@ -37,10 +65,9 @@ message people or change your calendar on its own is a liability. This one:
 in WhatsApp. Students get the most: the Smart Study layer (built and used over a real semester at Tel Aviv
 University) tracks every assignment, quiz, grade and lecture recording.
 
-## Quick start
+## Manual quick start
 
-Path **A**, the assistant only, takes about an hour. You need a [Gemini API key](https://aistudio.google.com/apikey),
-a spare WhatsApp number for the bot (a SIM or eSIM, linked as a device) and a Google Calendar.
+Prefer to do it yourself? Path **A**, the assistant only, takes about an hour once you have the prerequisites above.
 
 ```bash
 git clone <your fork or this repo URL> smart-study-agent && cd smart-study-agent
@@ -51,9 +78,7 @@ python scripts/setup_check.py              # tells you exactly what is still mis
 PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only   # the assistant-only checks, offline
 ```
 
-Then follow [SETUP.md](SETUP.md) (WhatsApp pairing, Google Calendar, the server, the deploy gate). Prefer a guided
-setup? Open the folder in Claude Code and say "help me set this up": it follows [CLAUDE.md](CLAUDE.md) and never
-touches your keys.
+Then follow [SETUP.md](SETUP.md) (WhatsApp connector, Google Calendar, the server, the deploy gate).
 
 **Gemini is the default and only LLM.** Optional ways to spend less on it: a personal
 [Gemini Pro subscription path](docs/COSTS.md#5-the-subscription-option-optional-off-by-default) (`SSA_SUBSCRIPTION=1`),
@@ -61,7 +86,7 @@ a [NotebookLM](https://notebooklm.google.com) notebook per course for study ques
 the server's CPU. The only non-Gemini service is an optional paid audio-transcription fallback (OpenAI), off with
 `SMART_STUDY_DISABLE_WHISPER=1`.
 
-> **Docs:** [SETUP](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) ·
+> **Docs:** [SETUP](SETUP.md) · [Server](docs/SERVER_SETUP.md) · [WhatsApp](docs/WHATSAPP_SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) ·
 > [**Methodology**](docs/METHODOLOGY.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [Runbook](docs/RUNBOOK.md) ·
 > [Disaster recovery](docs/DISASTER_RECOVERY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) ·
 > [Changelog](CHANGELOG.md)
@@ -157,7 +182,7 @@ One secretary core, and life domains that you switch on with a flag. Each domain
 
 ```mermaid
 flowchart LR
-    U["📱 You on WhatsApp<br/>(+ partner, contacts)"] <--> B["WhatsApp bridge<br/>linked device · own venv · no keys"]
+    U["📱 You on WhatsApp<br/>(+ partner, contacts)"] <--> B["WhatsApp provider<br/>bridge or Green API · sandboxed · no keys"]
     B <--> W["Worker<br/>queue · ticks · catch-up · quiet hours"]
     W <--> C["Core<br/>buttons · fast path · emergency"]
     C <--> M["Mind (Gemini)<br/>read-only tools · caps"]
@@ -191,7 +216,7 @@ A hard monthly cap (default $50, configurable per month in `config/budget_caps.j
 
 | | Path | What you need |
 |---|---|---|
-| **A** | **The assistant only** (about an hour) | A Gemini key, an extra WhatsApp number for the bot (SIM/eSIM, linked device) that you write to from your own number, Google Calendar |
+| **A** | **The assistant only** (about an hour) | A Gemini key, an extra WhatsApp number for the bot (SIM/eSIM) with a connector (bridge or Green API), that you write to from your own number, Google Calendar |
 | **B** | **+ Smart Study** (optional, also later) | University login, `config/courses.yaml`, Moodle and Panopto, email, NotebookLM |
 
 ```bash
@@ -215,7 +240,7 @@ backlog entry. The full method, including the privacy boundaries and the cost st
 ## ⚖️ Use responsibly
 
 - The project is for **personal use** and is provided **as is, without any warranty**. Whatever you run, you run at your own risk.
-- **WhatsApp:** the bridge uses an unofficial library (a linked device). This may not comply with WhatsApp's terms of use, and the number may be banned. A separate number is therefore recommended.
+- **WhatsApp:** both connectors (the bridge, a linked device through an unofficial library, and the Green API service) are unofficial ways to use WhatsApp. This may not comply with WhatsApp's terms of use, and the number may be banned. A separate number is therefore required.
 - **University:** use only your own accounts, and check that it is permitted under your institution's rules. The tool is not meant to bypass access, to share course materials with people who have no access to them, or to do anything in your place in exams and assignments where help is not allowed.
 - **The language model** can be wrong. Check before you trust a date, an amount or a submission.
 - **Privacy:** all the data stays with you, on your server. Do not upload `.env`, the login files or `data/` to GitHub.
@@ -237,7 +262,7 @@ Details in [SECURITY.md](SECURITY.md).
 | Folder | What |
 |---|---|
 | `agent/` | The brain: understanding messages, calendar, reminders, tasks, "what is waiting for me", coordination, memory, the improvement loop |
-| `whatsapp/` | The bridge (linked device), the queue, the worker |
+| `whatsapp/` | The providers (`providers/`: linked-device bridge, Green API), the queue, the worker |
 | `config/features.py` | Which layers are on |
 | `integrations/` | Google Calendar, search. For studies: the university email, my.tau, the relevance filter |
 | `collectors/` · `generators/` · `pipelines/` | Smart Study: Panopto, Moodle, summaries, NotebookLM, site |
@@ -248,4 +273,5 @@ Details in [SECURITY.md](SECURITY.md).
 | `docs/FAQ.md` | FAQ, the `setup_check` troubleshooting table, the `.env` variable dictionary, what the assistant can do |
 | `docs/RUNBOOK.md` · `docs/DISASTER_RECOVERY.md` | Server operations: failures and how to fix them · rebuilding a lost server |
 | `docs/METHODOLOGY.md` | How the project is built and kept reliable |
-| `docs/demo/` | The demo video's source (HTML, `scenes.he.js` for Hebrew, `scenes.js` for English captions) and `render.py` |
+| `docs/demo/` | The demo video's source (HTML, `scenes.he.js` / `scenes.js`, the voice-over lines in `narration.he.json` / `narration.en.json`) and `render.py` |
+| `.claude/commands/setup.md` | The guided setup Claude Code runs when you say "I want to set this up" |

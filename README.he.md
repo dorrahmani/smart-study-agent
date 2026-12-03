@@ -20,11 +20,34 @@
 
 <div dir="rtl">
 
-*הדגמה עם נתונים מומצאים, 56 שניות. [לצפייה ב-MP4](docs/assets/demo.mp4) · [גרסה עם כיתוביות באנגלית](docs/assets/demo.en.mp4) · המקור ב-[docs/demo/](docs/demo/).*
+*הדגמה עם נתונים מומצאים, פחות מדקה. **[לצפייה ב-MP4 עם קריינות בעברית](docs/assets/demo.mp4)** · [גרסה באנגלית עם קריינות באנגלית](docs/assets/demo.en.mp4) · המקור ב-[docs/demo/](docs/demo/).*
+
+## 🚀 מתחילים כאן: מקימים עם Claude
+
+הריפו הזה נבנה לאנשים שעובדים עם **[Claude Code](https://claude.com/claude-code)**. משכפלים, פותחים את התיקייה ב-Claude Code ואומרים:
+
+> **I want to set this up** (או "אני רוצה להקים את זה", או `/setup`)
+
+Claude מוביל אותך צעד אחרי צעד: שואל מה בחרת (שרת, חיבור לוואטסאפ, עוזר בלבד או גם לימודים), מריץ איתך את הפקודות, בודק כל שלב עם `scripts/setup_check.py`, ולעולם לא מבקש להדביק מפתח או סיסמה בצ'אט: אותם מקלידים לבד ב-`.env`. המדריך שהוא מריץ: [.claude/commands/setup.md](.claude/commands/setup.md).
+
+### מה צריך לפני
+
+| צריך | למה | עלות | מדריך |
+|---|---|---|---|
+| **Claude Code** | מריץ איתך את ההקמה | המנוי שלך ב-Claude | [claude.com/claude-code](https://claude.com/claude-code) |
+| **חשבון Google + [מפתח Gemini API](https://aistudio.google.com/apikey)** | Gemini הוא מודל השפה היחיד | ‏$3-10 בחודש לעוזר, עם תקרות קשיחות | [COSTS](docs/COSTS.md) · מסלול מנוי Gemini Pro (רשות) |
+| **שרת שדולק תמיד** | הבוט חייב להיות זמין | ‏$0 ב-Oracle Cloud Always Free, או כל VPS עם Ubuntu 22.04+ | [docs/SERVER_SETUP.md](docs/SERVER_SETUP.md) |
+| **מספר וואטסאפ ייעודי לבוט** | לבוט יש חשבון משלו, ואתה כותב לו מהמספר שלך | סים פריפייד זול (או eSIM) | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) |
+| **מחבר וואטסאפ**: הגשר המובנה או Green API | איך השרת מדבר עם המספר הזה | גשר $0 · Green API בתשלום | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md#which-connector) |
+| **Google Calendar** | אירועים, תזכורות, הגשות | $0 | [SETUP.md §A4](SETUP.md#a4-google-calendar) |
+| Tailscale *(רשות)* | גישה פרטית לדשבורד בלי לפתוח פורטים | $0 | [SERVER_SETUP §6](docs/SERVER_SETUP.md#6-optional-tailscale) |
+| NotebookLM *(רשות, שכבת הלימודים)* | מחברת לכל קורס לשאלות לימוד | $0 | [SETUP.md §B4](SETUP.md#b4-notebooklm) |
+
+מספר **נפרד** לבוט, אף פעם לא המספר הראשי: שני המחברים הם דרכים לא רשמיות להשתמש בוואטסאפ, אז המספר עלול להיחסם.
 
 </div>
 
-> **English below** · [SETUP.md](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [**Methodology**](docs/METHODOLOGY.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [Disaster recovery](docs/DISASTER_RECOVERY.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [CLAUDE.md](CLAUDE.md) — open this folder in Claude Code and say "help me set this up": it follows CLAUDE.md and walks you through, without ever touching your keys
+> **English below** · [SETUP.md](SETUP.md) · [Features](docs/FEATURES.md) · [Architecture](docs/ARCHITECTURE.md) · [**Methodology**](docs/METHODOLOGY.md) · [Costs](docs/COSTS.md) · [FAQ](docs/FAQ.md) · [Disaster recovery](docs/DISASTER_RECOVERY.md) · [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) · [Server](docs/SERVER_SETUP.md) · [WhatsApp](docs/WHATSAPP_SETUP.md) · [CLAUDE.md](CLAUDE.md) — open this folder in Claude Code and say "I want to set this up": it runs [.claude/commands/setup.md](.claude/commands/setup.md) with you, without ever touching your keys
 
 <div dir="rtl">
 
@@ -111,7 +134,7 @@
 
 ```mermaid
 flowchart LR
-    U["📱 You on WhatsApp<br/>(+ partner, contacts)"] <--> B["WhatsApp bridge<br/>linked device · own venv · no keys"]
+    U["📱 You on WhatsApp<br/>(+ partner, contacts)"] <--> B["WhatsApp provider<br/>bridge or Green API · sandboxed · no keys"]
     B <--> W["Worker<br/>queue · ticks · catch-up · quiet hours"]
     W <--> C["Core<br/>buttons · fast path · emergency"]
     C <--> M["Mind (Gemini)<br/>read-only tools · caps"]
@@ -167,7 +190,7 @@ PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
 ## ⚖️ שימוש אחראי
 
 - הפרויקט **לשימוש אישי** ומסופק **כמות שהוא, בלי שום אחריות**. כל מה שתריץ, אתה מריץ על אחריותך.
-- **וואטסאפ:** הגשר משתמש בספרייה לא רשמית (מכשיר מקושר). זה עלול לא להתאים לתנאי השימוש של וואטסאפ, והמספר עלול להיחסם. לכן מומלץ מספר נפרד.
+- **וואטסאפ:** שני המחברים (הגשר, מכשיר מקושר דרך ספרייה לא רשמית, והשירות Green API) הם דרכים לא רשמיות להשתמש בוואטסאפ. זה עלול לא להתאים לתנאי השימוש של וואטסאפ, והמספר עלול להיחסם. לכן חובה מספר נפרד.
 - **אוניברסיטה:** השתמש רק בחשבונות שלך, ובדוק שזה מותר לפי הכללים של המוסד שלך. הכלי לא נועד לעקוף גישה, לחלוק חומרי קורס עם מי שאין לו גישה אליהם, או לעשות משהו במקומך בבחינות ובמטלות שאסור לעזור בהן.
 - **מודל השפה** יכול לטעות. בדוק לפני שאתה סומך על תאריך, סכום או הגשה.
 - **פרטיות:** כל המידע נשאר אצלך, על השרת שלך. אל תעלה לגיטהאב את `.env`, את קבצי ההתחברות או את `data/`.
@@ -189,7 +212,7 @@ PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
 | תיקייה | מה |
 |---|---|
 | `agent/` | המוח: הבנת הודעות, יומן, תזכורות, משימות, "מה מחכה לי", תיאומים, זיכרון, לולאת השיפור |
-| `whatsapp/` | הגשר (מכשיר מקושר), התור, ה-worker |
+| `whatsapp/` | המחברים (`providers/`: גשר מקושר, Green API), התור, ה-worker |
 | `config/features.py` | אילו שכבות דולקות |
 | `integrations/` | יומן גוגל, חיפוש. ללימודים: מייל האוניברסיטה, my.tau, מסנן הרלוונטיות |
 | `collectors/` · `generators/` · `pipelines/` | Smart Study: פנופטו, מודל, סיכומים, NotebookLM, אתר |
@@ -267,7 +290,7 @@ Two paths in [SETUP.md](SETUP.md) (Hebrew). **Path 1, assistant only**, needs a 
 ### ⚖️ Use responsibly
 
 - Personal use, provided **as is, without warranty**; you run it at your own risk.
-- **WhatsApp:** the bridge uses an unofficial library (a linked device). That may conflict with WhatsApp's terms and the number can be banned. Use a separate number.
+- **WhatsApp:** both connectors (the linked-device bridge and Green API) are unofficial ways to use WhatsApp. That may conflict with WhatsApp's terms and the number can be banned. Use a separate number.
 - **University:** use your own accounts only and check your institution's rules. It is not meant to bypass access, to share course material with people who do not have access, or to do work for you where outside help is not allowed.
 - The language model can be wrong: verify dates, amounts and submissions before relying on them.
 - **Privacy:** your data stays on your own server. Never commit `.env`, sign-in files or `data/`.

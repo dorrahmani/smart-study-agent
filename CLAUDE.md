@@ -16,6 +16,10 @@ Talk to them in their language (the docs are in English; the README also has a H
 
 ## How to run the setup with the user
 
+When the user says **"I want to set this up"** (or anything like it, in any language), or types `/setup`: follow
+`.claude/commands/setup.md` step by step. It is the guided version of the list below; `docs/SERVER_SETUP.md` and
+`docs/WHATSAPP_SETUP.md` hold the details for the server and the WhatsApp connector (bridge or Green API).
+
 1. Ask which path: **A = assistant only** (Gemini key + their own WhatsApp number + Google Calendar) or **A + B = with the student domain**.
 2. Where will it run (always-on server vs their PC)? `SETUP.md` §0 explains. A server is recommended; the bot must stay online.
 3. Create the config files: `python scripts/setup_check.py --init` (add `--student` for path B). It creates `.env` from `.env.example` and never overwrites.
@@ -52,7 +56,7 @@ These are enforced by tests in `tests/test_safety_critical.py` (the deploy gate)
 
 ## Working in the code
 
-- Layout: `agent/` (the assistant), `whatsapp/` (bridge + worker + outbox), `integrations/` (calendar, mail, web),
+- Layout: `agent/` (the assistant), `whatsapp/` (providers: bridge / Green API + worker + outbox; `docs/WHATSAPP_SETUP.md` → "Adding a provider"), `integrations/` (calendar, mail, web),
   `collectors/` + `pipelines/` + `generators/` (study domain), `vault_sync/` (Obsidian second brain), `dashboard/`, `deploy/`
   (systemd, cron, hooks), `scripts/`, `tests/`. The path of one message and the safety gates: `docs/ARCHITECTURE.md`.
   Every feature with its switch and cost: `docs/FEATURES.md`.
@@ -83,6 +87,7 @@ These are enforced by tests in `tests/test_safety_critical.py` (the deploy gate)
 
 - `python scripts/setup_check.py` first. Then the matching section of `SETUP.md`.
 - WhatsApp bridge not connecting → re-link the device from the phone (Linked devices); a second SIM/eSIM number is safer than the main one.
+  With Green API: the instance must show *authorized* in their console, and "incoming webhooks" must be on.
 - Study features do nothing → `SSA_STUDY` is probably `0`; path B in `SETUP.md`.
 - Costs rising → check the dashboard costs page and the budget lock; lower the daily caps in `.env` (see `.env.example`).
 - Be honest about what you could not verify: say "set up, not yet tested" rather than "done".

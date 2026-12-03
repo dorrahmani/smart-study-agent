@@ -36,7 +36,9 @@ flowchart LR
 
 ### Step by step
 
-1. **Bridge** (`whatsapp/bridge.py`). A linked WhatsApp device, in its own virtualenv with no API keys. It decides who is talking from the sender id only (never a name, never the words). Anything not from an allowed number is dropped before a file is written. A group message gets through only with your real tag in a group you turned on.
+1. **Provider** (`whatsapp/providers/`, chosen with `WA_TRANSPORT`): the linked-device bridge (`whatsapp/bridge.py`) or
+   Green API (`whatsapp/providers/green_api.py`). Both only relay: outbox job files out, spool files in (the contract is
+   in `whatsapp/providers/base.py`; adding one: `docs/WHATSAPP_SETUP.md`). The bridge is a linked WhatsApp device, in its own virtualenv with no API keys. It decides who is talking from the sender id only (never a name, never the words). Anything not from an allowed number is dropped before a file is written. A group message gets through only with your real tag in a group you turned on.
 2. **Worker** (`whatsapp/worker.py`). Reads the spool, marks you active (for the catch-up), and opens one *interim* slot, so a slow turn says "רגע, בודק…" ("one moment, checking...") at most once (`agent/interim.py`).
 3. **Deterministic handlers first** (`agent/core.py`). Button payloads (✅, undo `jund:`), closures in your words ("ביטלתי", I cancelled), "מה פספסתי" (what did I miss) (`agent/catchup.py`), "תבטל את מה שעשית" (undo what you did) (`agent/journal.py`), reminders whose time `agent/hetime.py` fully understands. No model.
 4. **Fast path** (`agent/fastpath.py`). A whole short schedule question is answered from the stores (calendar, timetable with the university's changes, obligations). No model, under a second.

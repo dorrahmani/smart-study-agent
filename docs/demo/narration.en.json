@@ -1,0 +1,15 @@
+{
+  "_note": "Voice-over for the English-caption demo (docs/assets/demo.en.mp4). Same segments as narration.he.json. Invented data only; scanned by scripts/release_scan.py before rendering.",
+  "voice": "en-US-AvaNeural",
+  "rate": "+0%",
+  "intro": "Meet your personal assistant, right inside WhatsApp.",
+  "scenes": [
+    "Ask in plain language: what's due? The answer comes instantly, straight from your own data, for free.",
+    "A new assignment on the course site or by email goes into your calendar, and reminders escalate until you submit.",
+    "It understands context. Say: add that to my tasks, and it knows exactly what you meant.",
+    "Flying away for a week? It plans around the trip, and stays quiet while you're on holiday.",
+    "Nothing goes out without your OK. You see the exact text, and only the button sends it.",
+    "Looking for something you saw once? It searches your chats, files and notes, and shows the source."
+  ],
+  "outro": "On your own server. Open source. Give it a try."
+}

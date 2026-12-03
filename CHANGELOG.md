@@ -3,6 +3,27 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-02
+
+### Added
+- **Claude-first onboarding:** the README starts with "open this repo in Claude Code and say *I want to set this
+  up*", plus a prerequisites table. `.claude/commands/setup.md` (`/setup`) is the guided setup Claude runs with you:
+  it asks your choices, does the steps with you and never handles your secrets.
+- **`docs/SERVER_SETUP.md`:** Oracle Cloud Always Free step by step (home region, the A1 shape, why Pay-As-You-Go
+  avoids idle reclamation while staying free, a $1 budget alert), any Ubuntu 22.04+ VPS, optional Tailscale.
+- **`docs/WHATSAPP_SETUP.md`:** getting a dedicated number, the two connectors compared (cost, ban risk, setup) and
+  how to add another one.
+- **Pluggable WhatsApp providers** (`whatsapp/providers/`): one interface (send text / files / buttons, receive) and
+  the shared outbox/spool contract. The linked-device bridge is now one provider; **Green API** is a new one
+  (`WA_TRANSPORT=green_api`, polling `receiveNotification`, `sendMessage`, `sendFileByUpload`; credentials in
+  `config/wa_greenapi.env`; sandboxed systemd unit `smart-study-wa-greenapi.service`). Tests with mocked HTTP.
+- **Narrated demo:** the main video has a Hebrew voice-over (edge-tts, he-IL-HilaNeural) and the English version an
+  English one; the narration lines live in `docs/demo/narration.*.json`, and `render.py` fits scene timing to them.
+  The GIFs stay silent.
+
+### Changed
+- `scripts/setup_check.py` checks the chosen connector (`WA_BOT_NUMBER` only for the bridge).
+
 ## [1.0.0] - 2026-11-30
 
 The first public release: a self-hosted personal assistant in WhatsApp, with Smart Study as its first life domain.
@@ -39,4 +60,5 @@ The first public release: a self-hosted personal assistant in WhatsApp, with Sma
 ### Fixed
 - A conversation eval depended on the wall clock (the catch-up digest case); it now holds items relative to now.
 
+[1.0.1]: ../../releases/tag/v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0

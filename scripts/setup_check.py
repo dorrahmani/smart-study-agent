@@ -28,8 +28,9 @@ OK, WARN, BAD = '✅', '⚠️ ', '❌'
 REQUIRED_ENV = {
     'GEMINI_API_KEY': 'https://aistudio.google.com/apikey (billing on + budget alert)',
     'WA_OWNER': 'YOUR WhatsApp number, digits only (9725XXXXXXXX) — the only one the bot obeys',
-    'WA_BOT_NUMBER': 'the number the bridge is linked to: a second SIM / eSIM, not WA_OWNER',
 }
+BRIDGE_ENV = {'WA_BOT_NUMBER': 'the number the bridge is linked to: a second SIM / eSIM, not WA_OWNER'}
+GREEN_API_KEYS = ('GREEN_API_ID_INSTANCE', 'GREEN_API_TOKEN_INSTANCE')
 OPTIONAL_ENV = {
     'WA_OWNER_NAME': 'how the bot calls you',
     'WA_PARTNER_NAME': 'partner mode: how the bot calls your partner',
@@ -63,7 +64,7 @@ def load_env() -> dict:
             if line and not line.startswith('#') and '=' in line:
                 k, v = line.split('=', 1)
                 env[k.strip()] = v.split(' #', 1)[0].strip().strip('"').strip("'")
-    for k in list(REQUIRED_ENV) + list(OPTIONAL_ENV) + list(STUDENT_REQUIRED_ENV) + list(STUDENT_OPTIONAL_ENV) + ['SSA_STUDY']:
+    for k in list(REQUIRED_ENV) + list(BRIDGE_ENV) + ['WA_TRANSPORT'] + list(OPTIONAL_ENV) + list(STUDENT_REQUIRED_ENV) + list(STUDENT_OPTIONAL_ENV) + ['SSA_STUDY']:
         if os.environ.get(k):
             env.setdefault(k, os.environ[k])
     return env
@@ -100,6 +101,31 @@ def _check_env(env: dict, required: dict, optional: dict) -> int:
     for k, why in optional.items():
         print(f'{OK} {k}' if env.get(k) else f'{WARN} {k} (optional) — {why}')
     return bad
+
+
+def _transport(env: dict) -> str:
+    return (env.get('WA_TRANSPORT') or 'bridge').strip().lower()
+
+
+def _check_transport(env: dict) -> int:
+    """The provider's own settings (docs/WHATSAPP_SETUP.md). Prints names only, never values."""
+    t = _transport(env)
+    if t == 'bridge':
+        return _check_env(env, BRIDGE_ENV, {})
+    if t == 'green_api':
+        f = ROOT / 'config' / 'wa_greenapi.env'
+        keys = set()
+        if f.exists():
+            keys = {ln.split('=', 1)[0].strip() for ln in f.read_text(encoding='utf-8', errors='replace').splitlines()
+                    if '=' in ln and not ln.lstrip().startswith('#') and ln.split('=', 1)[1].strip()}
+        missing = [k for k in GREEN_API_KEYS + ('WA_ALLOWED',) if k not in keys]
+        if missing:
+            print(f'{BAD} config/wa_greenapi.env needs: {", ".join(missing)} (docs/WHATSAPP_SETUP.md)')
+            return 1
+        print(f'{OK} WA_TRANSPORT=green_api, config/wa_greenapi.env has the instance id, token and WA_ALLOWED')
+        return 0
+    print(f'{BAD} WA_TRANSPORT={t}: use bridge or green_api (docs/WHATSAPP_SETUP.md)')
+    return 1
 
 
 def _check_courses(env: dict) -> int:
@@ -165,6 +191,7 @@ def main() -> int:
     if not (ROOT / '.env').exists():
         print(f'{BAD} no .env — run: python scripts/setup_check.py --init'); bad += 1
     bad += _check_env(env, REQUIRED_ENV, OPTIONAL_ENV)
+    bad += _check_transport(env)
     if env.get('TELEGRAM_BOT_TOKEN') and not env.get('TELEGRAM_USER_ID'):
         print(f'{BAD} TELEGRAM_USER_ID is empty while a bot token is set — the bot would answer anyone'); bad += 1
     key = env.get('GEMINI_API_KEY', '')
@@ -191,8 +218,9 @@ def main() -> int:
     for p, what, _core in checks:
         print(f'{OK} {what}' if p.exists() else f'{WARN} not yet: {what}')
     wa = ROOT / 'data' / 'wa_bridge'
-    print(f'{OK} WhatsApp bridge session' if wa.exists() and any(wa.iterdir())
-          else f'{WARN} not yet: WhatsApp bridge — pair it once (SETUP.md §A3)')
+    if _transport(env) == 'bridge':
+        print(f'{OK} WhatsApp bridge session' if wa.exists() and any(wa.iterdir())
+              else f'{WARN} not yet: WhatsApp bridge — pair it once (SETUP.md §A3)')
 
     print('\n── safety')
     try:

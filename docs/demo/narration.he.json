@@ -1,0 +1,15 @@
+{
+  "_note": "Voice-over for the Hebrew demo (docs/assets/demo.mp4). One line per segment: intro, the six scenes in order, outro. Invented data only; render.py scans this file with scripts/release_scan.py before it records anything, synthesizes it with edge-tts and lengthens a scene if its line needs more time.",
+  "voice": "he-IL-HilaNeural",
+  "rate": "+10%",
+  "intro": "העוזר האישי שלך, בוואטסאפ.",
+  "scenes": [
+    "שואלים בעברית פשוטה, ומקבלים תשובה מיד, ישר מהנתונים שלך, ובחינם.",
+    "מטלה חדשה נכנסת ליומן לבד, והתזכורות מתגברות עד שמגישים.",
+    "הוא מבין הקשר: תוסיף את זה למשימות, והוא יודע בדיוק למה התכוונת.",
+    "טסים לחופשה? הוא מתכנן מה לסיים לפני, ושותק בזמן החופשה.",
+    "ושום דבר לא יוצא בלי אישור שלך. רק הכפתור שולח.",
+    "מחפשים משהו שראיתם? הוא מוצא, ומראה מאיפה."
+  ],
+  "outro": "על השרת שלך, בקוד פתוח."
+}

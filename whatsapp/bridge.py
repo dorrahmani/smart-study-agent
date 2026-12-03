@@ -534,45 +534,20 @@ def main() -> int:
         _attach_media(c, ev, kind, msg)
         spool_write(msg)
 
-    def _outbox_loop():
+    try:                                                   # imported as whatsapp.bridge (tests, the main venv)
+        from whatsapp.providers.base import drain_outbox
+        from whatsapp.providers.linked_device import LinkedDeviceProvider
+    except ImportError:                                    # run as a script in its sandbox: only whatsapp/ is visible
+        from providers.base import drain_outbox
+        from providers.linked_device import LinkedDeviceProvider
+    provider = LinkedDeviceProvider(client, build_jid, reply_message)
+
+    def _outbox_loop():                                    # the shared outbox contract: whatsapp/providers/base.py
         while True:
-            for f in sorted(OUTBOX.glob('*.json')):
-                try:
-                    job = json.loads(f.read_text(encoding='utf-8'))
-                    user, _, server = job['to'].partition('@')
-                    to = build_jid(user, server or 's.whatsapp.net')
-                    kind = job.get('kind')
-                    if kind in ('video', 'image'):              # playable media; WhatsApp refused it → as a file
-                        try:
-                            send = client.send_video if kind == 'video' else client.send_image
-                            resp = send(to, job['path'], caption=job.get('text') or None)
-                        except Exception as e:
-                            log.warning('%s send failed, sending as a document: %s', kind, e)
-                            kind = 'document'
-                    if kind == 'document':
-                        resp = client.send_document(to, job['path'], caption=job.get('text') or None,
-                                                    filename=Path(job['path']).name)
-                    elif kind not in ('video', 'image') and job.get('quote') and to.Server == 'g.us':
-                        try:                                    # 17/11 an answer to a friend quotes his message
-                            resp = client.send_message(to, reply_message(job.get('text', ''), job['quote']))
-                        except Exception as e:
-                            log.warning('quoted send failed, sending plain: %s', e)
-                            resp = client.send_message(to, job.get('text', ''))
-                    elif kind not in ('video', 'image'):
-                        resp = client.send_message(to, job.get('text', ''))
-                    receipt = {'ok': True, 'id': getattr(resp, 'ID', '')}
-                except Exception as e:
-                    log.warning('send failed: %s', e)
-                    receipt = {'ok': False, 'error': str(e)[:200]}
-                (OUTBOX / 'sent' / f.name).write_text(json.dumps(receipt), encoding='utf-8')
-                f.unlink(missing_ok=True)
-                try:                                      # the per-job copy of a document
-                    dp = Path(job.get('path', ''))
-                    if dp.is_file() and (OUTBOX / 'files') in dp.parents:
-                        dp.unlink()
-                        dp.parent.rmdir()
-                except (OSError, NameError):
-                    pass
+            try:
+                drain_outbox(provider, OUTBOX)
+            except Exception as e:
+                log.warning('outbox: %s', e)
             time.sleep(0.5)
 
     threading.Thread(target=_outbox_loop, daemon=True).start()

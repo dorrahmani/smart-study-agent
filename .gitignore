@@ -60,6 +60,7 @@ config/recipients*
 
 # Claude Code agent worktrees (local only)
 .claude/worktrees/
+.claude/settings.local.json
 
 # ── personal config (copy from the *.example.yaml files) ──
 config/courses.yaml

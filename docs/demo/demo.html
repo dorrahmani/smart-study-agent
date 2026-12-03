@@ -109,17 +109,20 @@
 (function () {
   const D = window.DEMO;
   if (window.DEMO_LANG === 'he') { document.body.classList.add('rtl'); document.documentElement.lang = 'he'; }
-  const INTRO = 3.0, OUTRO = 4.5, READ = 3.4, MIN_SCENE = 7.5, FADE = 0.35;
+  // DEMO_HOLD (set by render.py when it records a voice-over): the least time each part needs for its narration line
+  const H = window.DEMO_HOLD || {}, HS = H.scenes || [];
+  const INTRO = Math.max(3.0, H.intro || 0), OUTRO = Math.max(4.5, H.outro || 0), READ = 3.4, MIN_SCENE = 7.5, FADE = 0.35;
   // each message's appear time (after its typing dots) and each scene's length
-  D.scenes.forEach(s => {
+  D.scenes.forEach((s, i) => {
     s.msgs.forEach(m => { m.show = m.at + (m.typing || 0); });
     const last = Math.max(...s.msgs.map(m => Math.max(m.show, m.tapAt || 0)));
-    s.dur = Math.max(MIN_SCENE, last + READ + (s.msgs[s.msgs.length - 1].text.length > 90 ? 1.2 : 0));
+    s.dur = Math.max(MIN_SCENE, last + READ + (s.msgs[s.msgs.length - 1].text.length > 90 ? 1.2 : 0), HS[i] || 0);
   });
   let acc = INTRO;
   D.scenes.forEach(s => { s.start = acc; acc += s.dur; });
   const TOTAL = acc + OUTRO;
   window.DEMO_TOTAL = TOTAL;
+  window.DEMO_TIMES = { intro: 0, scenes: D.scenes.map(s => s.start), outro: TOTAL - OUTRO, total: TOTAL };
 
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const fmt = s => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/\n/g, '<br>');

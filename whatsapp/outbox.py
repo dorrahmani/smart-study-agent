@@ -1,7 +1,8 @@
 """
-whatsapp/outbox.py — the main-venv side of the linked-device bridge (whatsapp/bridge.py).
+whatsapp/outbox.py — the main-venv side of the WhatsApp provider (whatsapp/providers: the linked-device bridge or
+Green API).
 
-Sending = writing a job file the bridge picks up (data/wa_outbox/), so the process holding the
+Sending = writing a job file the provider picks up (data/wa_outbox/), so the process holding the
 WhatsApp session never needs the project, its keys or the network beyond WhatsApp.
 A linked device can't send interactive buttons → numbered options; the reply digit is mapped
 back to the button payload (options are remembered per chat for 30 minutes).
@@ -28,7 +29,9 @@ DIGITS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7�
 
 
 def enabled() -> bool:
-    return os.environ.get('WA_TRANSPORT', '').strip().lower() == 'bridge'
+    """True for every outbox/spool provider (whatsapp/providers: 'bridge', 'green_api')."""
+    from whatsapp.providers.base import is_relay
+    return is_relay()
 
 
 def owner_chat() -> str:

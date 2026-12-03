@@ -433,7 +433,7 @@ def main() -> int:
         print(f'  ⚠️ latency timer not installed: {e!r}'[:200])
     from whatsapp import client as wa, outbox
     if not (wa.configured() or outbox.enabled()):
-        print('WhatsApp not configured (WA_TRANSPORT=bridge, or WA_TOKEN / WA_PHONE_NUMBER_ID / WA_OWNER) — exiting')
+        print('WhatsApp not configured (WA_TRANSPORT=bridge or green_api, or WA_TOKEN / WA_PHONE_NUMBER_ID / WA_OWNER) — exiting')
         return 0
     from whatsapp.receiver import spool_dir
     spool = spool_dir()
