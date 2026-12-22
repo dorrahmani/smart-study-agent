@@ -5,7 +5,7 @@ beautifulsoup4==4.12.2
 requests==2.31.0
 
 # PDF Processing
-pypdf>=5  # replaces PyPDF2 (unmaintained; PYSEC-2026-1835)
+pypdf>=7.2.0  # replaces PyPDF2 (unmaintained; PYSEC-2026-1835)
 pdfplumber==0.10.3
 pymupdf==1.26.7  # 29/11 audit: 1.26.5 had PYSEC-2026-3001 (untrusted PDFs).
 # fitz: page count + OCR of scanned PDFs (summarizer, homework checker) — was never installed on the VM (23/10)
