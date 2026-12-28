@@ -42,7 +42,7 @@ Yes. The bot runs as a **linked device** (like WhatsApp Web) of one WhatsApp num
 
 **How do I connect the bot to WhatsApp?**
 1. In `.env`: `WA_TRANSPORT=bridge`, `WA_BOT_NUMBER`, `WA_OWNER`.
-2. `python3.12 -m venv venv_wa && venv_wa/bin/pip install neonize`, then `WA_BOT_NUMBER=9725XXXXXXXX venv_wa/bin/python whatsapp/bridge.py`.
+2. `python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`, then `WA_BOT_NUMBER=9725XXXXXXXX venv_wa/bin/python whatsapp/bridge.py`.
 3. The pairing code is written to `data/wa_bridge/pair_code.txt`. On the bot's phone: WhatsApp → Linked devices → Link a device → "Link with phone number" → the code.
 4. On the server: the services from `deploy/systemd/` (`SETUP.md` §A3 step 4).
 

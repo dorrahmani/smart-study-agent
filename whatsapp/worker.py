@@ -50,6 +50,10 @@ def trusted_role(m: dict) -> str:
         return claimed if claimed in ('contact', 'group_member') else 'contact'
     chat, who = str(m.get('chat') or ''), str(m.get('from') or '')
     ids = {i for i in (who, f'{who}@lid', f'{who}@s.whatsapp.net') if who}
+    if m.get('group'):                                    # the bridge's sender ids (phone + LID) of a group tag
+        for s in m.get('sender') or []:
+            s = str(s).split('@')[0]
+            ids |= {s, f'{s}@lid', f'{s}@s.whatsapp.net'} if s else set()
     if not m.get('group') and chat:                       # in a group the chat id says nothing about the person
         ids |= {chat, chat.split('@')[0], bridge.digits(chat.split('@')[0])}
     real = bridge.role_of(ids, bridge.load_roles())
@@ -97,8 +101,9 @@ def to_in_bridge(m: dict) -> 'In':
         meta: dict = {}
         # 05/11: a group confirms nothing, from anyone: no digit there answers a question
         # 19/11 a reply that quotes a question answers that question (reply_to = the quoted WhatsApp id)
-        payload = None if m.get('group') else outbox.take_option(chat, m.get('text', ''), meta=meta,
-                                                                 reply_to=m.get('reply_to') or None)
+        # a forwarded "1" / "כן" is someone else's words: it answers nothing either
+        payload = None if m.get('group') or m.get('forwarded') else outbox.take_option(
+            chat, m.get('text', ''), meta=meta, reply_to=m.get('reply_to') or None)
         if not payload and (m.get('text') or '').strip().strip('.').isdigit():
             try:                                   # 08/10: a "1" went unanswered — record why, for the next review
                 allo = json.loads(outbox.OPTIONS.read_text(encoding='utf-8'))
@@ -140,6 +145,20 @@ def to_in_bridge(m: dict) -> 'In':
     return In(chat, 'other', text='', channel='whatsapp', role=role, group=bool(m.get('group')))
 
 
+def meta_owner(m: dict) -> bool:
+    """A spool file without "bridge" came from the Meta webhook (whatsapp/receiver.py), or from anyone who could write the
+    folder. In(...) defaults to the owner, so this is the check: the Cloud API is the transport in use and the sender is
+    WA_OWNER / WA_ALLOWED."""
+    from whatsapp import bridge, client as wa, outbox
+    try:
+        if outbox.enabled() or not wa.configured():
+            return False
+    except Exception:
+        return False
+    owners = {bridge.digits(x) for x in (os.environ.get('WA_ALLOWED') or os.environ.get('WA_OWNER') or '').split(',')}
+    return bridge.digits(str(m.get('from', ''))) in owners - {''}
+
+
 def to_in(m: dict) -> 'In':
     """Meta message object → agent In (downloads voice/image media)."""
     if m.get('bridge'):
@@ -147,6 +166,9 @@ def to_in(m: dict) -> 'In':
     from agent.core import In
     from whatsapp import client as wa
     sender = str(m.get('from', ''))
+    if not meta_owner(m):                                 # not the owner: nothing runs (handle() → no reply)
+        print('  ⚠️ a non-bridge spool file from someone who is not the owner: ignored')
+        return In(sender, 'other', text='', role='stranger')
     reply_to = (m.get('context') or {}).get('id')
     t = m.get('type')
     if t == 'text':
@@ -208,14 +230,54 @@ def send_outs(to: str, outs: list, reply_to: str | None = None) -> bool:
     return ok
 
 
+def quota_sender(m: dict) -> str:
+    """Who a non-owner message is from, for utils/sender_quota: the person, never the group."""
+    if m.get('group'):
+        return str(m.get('participant') or ','.join(m.get('sender') or []) or m.get('from') or m.get('chat') or '')
+    return str(m.get('key') or m.get('chat') or m.get('from') or '')
+
+
+def quota_role(m: dict) -> str:
+    """The role the caps apply to. A group message from anyone but the owner's own tag is a group member's."""
+    if m.get('group'):
+        return m.get('role') if m.get('role') in ('group_member', 'group_friend') else 'owner'
+    return trusted_role(m)
+
+
+def non_owner_admitted(m: dict) -> bool:
+    """Every message of someone who isn't the owner passes a
+    per-person count first (a day, 10 minutes). Past it: dropped silently, the owner gets one quiet line a day."""
+    role = quota_role(m)
+    if role == 'owner':
+        return True
+    from utils import sender_quota
+    if sender_quota.admit(role, quota_sender(m)):
+        if m.get('text') and isinstance(m['text'], str):
+            m['text'] = sender_quota.clip(role, m['text'])     # their words are cut before any prompt
+        return True
+    print(f'  🛡️ {role} message over the per-sender cap: dropped')
+    return False
+
+
 def process_file(path: Path) -> bool:
     from agent.core import handle
     from whatsapp import client as wa
     from whatsapp import outbox
     m = json.loads(path.read_text(encoding='utf-8'))
+    if m.get('bridge') and not m.get('group'):         # the reaction / relay paths read m['role'] as written:
+        m['role'] = trusted_role(m)                    # from here on it is the verified one
+    if m.get('group') and m.get('role') not in ('group_member', 'group_friend') \
+            and (m.get('role') != 'owner' or trusted_role(m) != 'owner'):
+        print(f'  ⚠️ a group spool file claimed {m.get("role")!r} and is not the owner: dropped')
+        return True
+    if not non_owner_admitted(m):                      # a non-owner's flood: nothing runs, nothing is relayed
+        return True
     if m.get('group'):                                 # 05/11 before anything else: no model unless agent/group_mode allows
         from agent import group_mode
-        handled, texts = group_mode.process(m)
+        from utils.budget import acting_for as _af
+        grole = m.get('role') if m.get('role') in ('group_member', 'group_friend') else 'owner'
+        with _af(grole, quota_sender(m)):              # a group member's model calls count against them
+            handled, texts = group_mode.process(m)
         if handled:
             from agent.core import Out
             with outbox.group_reply():
@@ -249,7 +311,7 @@ def process_file(path: Path) -> bool:
     from utils.budget import acting_for
     from utils import latency
     try:
-        with acting_for(msg.role), latency.turn(msg.role, msg.channel):   # 18/11 data/latency_summary.json
+        with acting_for(msg.role, msg.key or msg.sender), latency.turn(msg.role, msg.channel):   # 18/11 data/latency_summary.json
             outs = handle(msg)
     finally:
         interim.end()

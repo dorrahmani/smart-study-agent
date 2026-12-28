@@ -64,6 +64,7 @@ Deleting it in a later commit does not remove it from history.
 - Partner and contacts: the partner can only propose calendar events; contacts in a coordination see only that
   thread. Neither reaches the model's tools.
 - Proactive messages are capped per day, spaced out, silent in quiet hours, and muted per topic on request.
+- Per-person caps for everyone who is not the owner (`utils/sender_quota.py`): messages, paid model calls and dollars.
 - Hard monthly budget lock (`utils/budget.py`) plus a daily cap on conversations.
 - Assistant only (`SSA_STUDY=0`, the default): no university credentials, Moodle/Panopto session or NotebookLM
   login on the machine at all, and the model is not offered the course / university-mail tools.

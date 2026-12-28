@@ -132,6 +132,7 @@ def spool_write(msg: dict, d: Path | None = None) -> bool:
 
 
 MENTION_RX = re.compile(r'@\d{6,}\s*')
+MEDIA_ROLES = ('owner', 'partner')        # whose voice notes / images / files are downloaded at all
 GROUP_KEEP_S = 48 * 3600                 # group context kept in memory only — never written to disk
 GROUP_KEEP_N = 200
 
@@ -281,6 +282,12 @@ def _context_info(m):
     for f in ('extendedTextMessage', 'imageMessage', 'documentMessage', 'videoMessage', 'audioMessage'):
         if m.HasField(f) and getattr(m, f).HasField('contextInfo'):
             return getattr(m, f).contextInfo
+    try:                                                   # a document with a caption, still wrapped: its forward
+        if m.HasField('documentWithCaptionMessage'):       # flag sits on the inner document
+            dm = m.documentWithCaptionMessage.message.documentMessage
+            return dm.contextInfo if dm.HasField('contextInfo') else None
+    except (ValueError, AttributeError):
+        pass
     return None
 
 
@@ -396,6 +403,7 @@ def group_message(c, ev, groups: dict, own_ids: set[str], attach_media) -> None:
         return
     ctx_info = _context_info(ev.Message)
     msg = {'bridge': True, 'id': ev.Info.ID, 'chat': gid, 'role': 'owner', 'group': True, 'from': src.Sender.User,
+           'sender': sorted(u.split('@')[0] for u in sender),          # the worker re-checks who this is
            'type': kind, 'text': req, 'reply_to': quoted, 'context': group_context(groups.get(gid, [])),
            'targets': group_targets(mentioned, own_ids, ctx_info.participant if ctx_info is not None else '')}
     q = quoted_message(ev.Message) if kind == 'text' else None
@@ -507,8 +515,12 @@ def main() -> int:
                 c.send_message(src.Chat, f"✅ היי {inv.get('name', '')}! מעכשיו אפשר לדבר איתי — אני העוזר של המשתמש. "
                                          'כתוב/כתבי "היי" כדי לראות מה אפשר.')
                 return
+            import hmac                                   # the pairing secret: at most 5 guesses per chat, like an invite
             new_role = next((r for r, sec in secrets_by_role.items()
-                             if sec and kind == 'text' and text.strip() == sec), None)
+                             if sec and kind == 'text' and tries.get(chat, 0) < 5
+                             and hmac.compare_digest(text.strip().encode(), sec.encode())), None)
+            if kind == 'text' and not new_role and not inv:
+                tries[chat] = tries.get(chat, 0) + (0 if INVITE_RX.search(text or '') else 1)
             if new_role:
                 enroll(chat, role=new_role)
                 log.info('enrolled a new %s chat via its pairing secret', new_role)
@@ -531,7 +543,8 @@ def main() -> int:
         if role == 'contact':                              # which enrolled phone this is (their chat may be a LID)
             roles = load_roles()
             msg['key'] = next((i for i in ids if roles.get(i) == 'contact'), '')
-        _attach_media(c, ev, kind, msg)
+        if role in MEDIA_ROLES:                            # a contact's or friend's file is never read, so never downloaded
+            _attach_media(c, ev, kind, msg)
         spool_write(msg)
 
     try:                                                   # imported as whatsapp.bridge (tests, the main venv)

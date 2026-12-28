@@ -1322,8 +1322,12 @@ def test_whatsapp_receiver_rejects_forged_and_foreign():
     assert 'GEMINI' not in src and 'WA_TOKEN' not in src and 'agent' not in src.split('"""', 2)[2]
 
 
-def test_whatsapp_worker_parses_and_window():
-    from whatsapp import worker, client as wa
+def test_whatsapp_worker_parses_and_window(monkeypatch):
+    from whatsapp import worker, client as wa, outbox
+    monkeypatch.setattr(outbox, 'enabled', lambda: False)              # the Meta path, for the owner's number
+    monkeypatch.setattr(wa, 'configured', lambda: True)
+    monkeypatch.setenv('WA_OWNER', '9725')
+    monkeypatch.delenv('WA_ALLOWED', raising=False)
     m = worker.to_in({'from': '9725', 'id': 'w1', 'type': 'text', 'text': {'body': 'מה יש לי היום'},
                       'context': {'id': 'w0'}})
     assert (m.kind, m.text, m.reply_to, m.sender) == ('text', 'מה יש לי היום', 'w0', '9725')

@@ -26,6 +26,7 @@ LOCK_PATH = Path(__file__).resolve().parent.parent / 'data' / 'budget_lock.json'
 CALLS_PATH = LOCK_PATH.parent / 'role_calls.json'
 ROLE_CAPS = {'partner': 150, 'contact': 60}          # API calls a day, per role (a message takes 1-3)
 ACTOR: ContextVar[str | None] = ContextVar('budget_actor', default=None)
+SENDER: ContextVar[str] = ContextVar('budget_sender', default='')    # which non-owner (utils/sender_quota)
 _default_actor = 'system'
 _count_lock = threading.Lock()
 
@@ -39,12 +40,15 @@ class LLMPaused(BudgetLocked):
 
 
 @contextmanager
-def acting_for(role: str | None):
-    """Whose message this work answers. Nothing set = background work, which isn't the owner speaking."""
+def acting_for(role: str | None, sender: str = ''):
+    """Whose message this work answers. Nothing set = background work, which isn't the owner speaking.
+    sender: the chat / phone of a non-owner, for the per-person caps (utils/sender_quota)."""
     tok = ACTOR.set(role or 'contact')
+    stok = SENDER.set(str(sender or ''))
     try:
         yield
     finally:
+        SENDER.reset(stok)
         ACTOR.reset(tok)
 
 
@@ -80,8 +84,12 @@ def gate(actor: str | None = None) -> None:
         # above this guard and still answers his plain chat for free; what needs the paid API waits for the 1st.
         llm_health.mark_blocked()
         raise BudgetLocked(f'locked for {who}: {reason}')
-    if who == 'owner':
+    if who in ('owner', 'system'):
         return
+    from utils import sender_quota                    # per person: a day, 10 minutes, and the $ of all of them
+    why = sender_quota.take_call(who, SENDER.get())
+    if why:
+        raise BudgetLocked(f'{who}: {why}')
     cap = ROLE_CAPS.get(who)
     if cap is not None and not _take_one(who, cap):
         raise BudgetLocked(f'{who}: daily cap of {cap} calls')
@@ -97,6 +105,13 @@ def _guarded(original):
             llm_health.note(False, e)
             raise
         llm_health.note(True)
+        who = ACTOR.get() or _default_actor
+        if who not in ('owner', 'system'):            # what a non-owner's turn really cost (utils/sender_quota)
+            try:
+                from utils import sender_quota
+                sender_quota.charge(who, SENDER.get(), sender_quota.cost_of(kw.get('model') or '', r, kw))
+            except Exception as e:
+                print(f'  ⚠️ sender quota charge: {e!r}'[:200])
         return r
 
     guarded._ssa_budget = True

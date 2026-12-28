@@ -2335,6 +2335,10 @@ def _coord_act(tid: str, t: dict, st: dict, reply_to_contact: bool = True) -> li
     return [Out('text', f"📤 עניתי ל{t['name']}: \"{msg_out}\"")]
 
 
+CONTACT_RELAY_DAYS = 30
+PARTNER_MEDIA_BIG = '🙈 זה ארוך מדי בשבילי — אפשר לשלוח קצר יותר או לכתוב במילים?'
+
+
 @api_only()
 def _contact(msg: 'In', st: dict) -> list['Out']:
     """Someone the owner asked the agent to talk to. They reach ONLY their conversation — never any other tool."""
@@ -2347,8 +2351,9 @@ def _contact(msg: 'In', st: dict) -> list['Out']:
     if msg.kind != 'text' or not text:
         return [Out('text', 'כרגע אני קורא רק הודעות טקסט 🙏')]
     if not hit:                                                     # no open task → a secretary passes it on
-        recent = [t for t in coordinator.load().values() if t['phone'] == phone]
-        if not recent:
+        cut = (datetime.now() - timedelta(days=CONTACT_RELAY_DAYS)).isoformat(timespec='seconds')
+        recent = [t for t in coordinator.load().values() if t['phone'] == phone and str(t.get('created', '')) >= cut]
+        if not recent:                                              # not someone we wrote to forever: 30 days
             return []
         owner = recent[-1]['owner']
         outbox.send_text(owner, f"📩 *{name}* כתב לעוזר: \"{text[:500]}\"")
@@ -4611,6 +4616,9 @@ def _partner(msg: In, u: dict, st: dict) -> list[Out]:
             text += ('\n' if text else '') + '↩️ כבר היה ביומן: ' + ', '.join(skipped)
         return [Out('text', text)] + _reminder_offer(u, ids, item['events'])
     if msg.kind in ('image', 'voice') and msg.media and not u.get('_media_reroute'):
+        from utils import sender_quota                      # a long voice note / huge image: not heard, not read
+        if not sender_quota.media_ok('partner', msg.kind, msg.media):
+            return [Out('text', PARTNER_MEDIA_BIG)]
         # 03/11 (The owner: "בתמונות של בת הזוג שיבין מה יש בהן"): a photo / voice note got the menu. Now it's understood and
         # goes on as if she had typed it: an invitation → a calendar proposal (The owner still approves), a list → her
         # lists, anything else → an answer about it.

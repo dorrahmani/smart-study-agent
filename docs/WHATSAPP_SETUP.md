@@ -40,7 +40,7 @@ connectors above are what this project is set up and tested with.)
 Full steps: [SETUP.md §A3](../SETUP.md#a3-whatsapp-your-number). In short:
 
 1. `.env`: `WA_TRANSPORT=bridge`, `WA_OWNER=<your number, digits>`, `WA_BOT_NUMBER=<the bot's number, digits>`.
-2. Its own venv, with no access to `.env`: `python3.12 -m venv venv_wa && venv_wa/bin/pip install neonize`.
+2. Its own venv, with no access to `.env`: `python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`.
 3. `config/wa_bridge.env` (chmod 600) with only `WA_BOT_NUMBER`, `WA_ALLOWED=<your number>` (and optionally
    `WA_PAIR_SECRET`).
 4. First run writes a pairing code to `data/wa_bridge/pair_code.txt`. On the **bot's** phone: WhatsApp → Linked

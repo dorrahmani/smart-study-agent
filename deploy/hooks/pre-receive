@@ -17,7 +17,8 @@ while read -r oldrev newrev ref; do
     echo "  ✅ safety tests passed ($(tail -1 "$TMP.out")) — deploying ${newrev:0:7}"
     rm -rf "$TMP" "$TMP.out"
   else
-    grep -E "❌|Error|assert" "$TMP.out" | head -20
+    grep -A6 "❌" "$TMP.out" | head -40          # the failing tests first; "Error" warnings used to hide them
+    grep -E "^E |AssertionError" "$TMP.out" | head -10
     tail -3 "$TMP.out"
     echo "  ❌ SAFETY TESTS FAILED — push rejected, production untouched."
     echo "$(date -Is) REJECTED ${newrev:0:7} (safety tests failed)" >> "$LOG"

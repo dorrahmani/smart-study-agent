@@ -20,3 +20,6 @@ if _os.environ.get('SSA_TEST_MODE') == 'assistant-only':
     _features.set_study(False)
 else:
     _features.set_study(True)
+
+# The per-person quota (utils/sender_quota) is off in the suites unless a test turns it on.
+_os.environ.setdefault('SSA_TESTING', '1')

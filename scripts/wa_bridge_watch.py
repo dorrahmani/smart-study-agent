@@ -53,7 +53,8 @@ CONNECTED_RE = re.compile(r'connected to whatsapp', re.I)
 LOGGED_OUT_RE = re.compile(r'logged out|loggedout', re.I)
 DISCONNECT_RE = re.compile(r'error reading from websocket|failed to connect|connect failure|connectfailure|'
                            r'disconnected|stream replaced|client outdated|temporary ban|dial tcp|no such host|'
-                           r'i/o timeout|websocket.*(closed|error)', re.I)
+                           r'i/o timeout|websocket.*(closed|error)|websocket not connected|send failed', re.I)
+OUTDATED_RE = re.compile(r'client outdated', re.I)
 _JLINE = re.compile(r'^(\d+(?:\.\d+)?)\s+\S+\s+\S+?:\s*(.*)$')     # journalctl -o short-unix
 
 KINDS = {
@@ -146,7 +147,14 @@ def build_message(kind: str, since: float | None, now: float, back: bool = False
         return ('✅ גשר הוואטסאפ חזר',
                 f'חזר ✅ — הגשר מחובר שוב לוואטסאפ ({il(now)}). הניתוק נמשך כ-{mins} דקות (מ-{il(since or now)}).\n'
                 'הודעות שנשלחו בזמן הניתוק לא הגיעו לבוט; אם חיכית לתשובה, תשלח שוב.')
-    body = (f'🚨 {KINDS.get(kind, kind)}.\n'
+    why = ''
+    try:
+        if any(OUTDATED_RE.search(m) for _, m in _journal()):
+            why = ('הסיבה: וואטסאפ דחה את גרסת הספרייה של הגשר ("Client outdated"). זה לא מתקן את עצמו:\n'
+                   'venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt  (אחרי git pull), ואז להפעיל מחדש את השירות.\n')
+    except Exception:
+        pass
+    body = (f'🚨 {KINDS.get(kind, kind)}.\n{why}'
             f'מאז: {il(since or now)} (שעון ישראל). הבוט לא מקבל ולא שולח הודעות עד שמחברים מחדש.\n'
             'ההתראה הזאת נשלחת מחוץ לוואטסאפ, פעם אחת לתקלה; כשיחזור תגיע הודעת "חזר".\n\n' + RELINK)
     return '🚨 גשר הוואטסאפ של הבוט מנותק', body
@@ -243,6 +251,11 @@ def _save(path: Path, st: dict) -> None:
     tmp.replace(path)
 
 
+def _night(ts: float) -> bool:
+    h = datetime.fromtimestamp(ts, ZoneInfo('Asia/Jerusalem')).hour
+    return h >= 23 or h < 8
+
+
 def run(now: float | None = None, state_path: Path = STATE, bridge_dir: Path = BRIDGE, events=None,
         active=None, send=send_all, record_undelivered=None) -> str | None:
     """One watch tick. Returns 'alert' | 'back' | None (what was delivered)."""
@@ -251,13 +264,23 @@ def run(now: float | None = None, state_path: Path = STATE, bridge_dir: Path = B
     kind, since = assess(now, status, (bridge_dir / 'session.sqlite3').exists(),
                          _active() if active is None else active, _journal() if events is None else events)
     state = _load(state_path)
+    prev = state.get('incident') or {}
+    if kind is None and prev.get('since'):                  # quiet is not "back": the error line can simply leave the log
+        evs = _journal() if events is None else events       # window. Only a connection after the incident closes it.
+        conns = [float(status.get('connected') or 0)] + [t for t, m in evs if CONNECTED_RE.search(m)]
+        if max(conns) <= float(prev['since']):
+            kind, since = prev.get('kind'), prev['since']
     st, act = decide(state, kind, since, now)
+    inc = st['incident']
+    if act is None and inc and inc.get('alerted') and not inc.get('reminded') and _night(inc['alerted']) and not _night(now):
+        act = 'alert'                                        # alerted at night and still down: once more in the morning
+        inc['reminded'] = now
     inc = st['incident']
     if act == 'alert':
         subj, body = build_message(inc['kind'], inc['since'], now)
         took = send(subj, body, True)
         if took:
-            inc['alerted'] = now
+            inc['alerted'] = inc.get('alerted') or now
             inc['channels'] = took
             print(f'{il(now)} ALERT {inc["kind"]} sent via {",".join(took)}')
         else:

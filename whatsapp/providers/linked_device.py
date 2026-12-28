@@ -26,7 +26,20 @@ class LinkedDeviceProvider(Provider):
 
     def _jid(self, chat: str):
         user, _, server = chat.partition('@')
-        return self.build_jid(user, server or 's.whatsapp.net')
+        return self._to_lid(self.build_jid(user, server or 's.whatsapp.net'))
+
+    def _to_lid(self, to):
+        """A person's chat may live on their LID. A send to their phone number can then report success and never be seen,
+        so a phone target whose LID WhatsApp already gave us goes to the LID. None known, or it fails → the phone."""
+        try:
+            if getattr(to, 'Server', '') != 's.whatsapp.net':
+                return to
+            lid = self.client.get_lid_from_pn(to)
+            if lid is not None and getattr(lid, 'User', '') and getattr(lid, 'Server', '') == 'lid':
+                return lid
+        except Exception as e:
+            log.warning('LID lookup failed, sending to the phone number: %s', e)
+        return to
 
     def send_text(self, chat: str, text: str, quote: dict | None = None) -> str:
         to = self._jid(chat)

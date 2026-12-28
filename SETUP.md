@@ -60,7 +60,7 @@ The bot is a **linked device** (like WhatsApp Web) of a WhatsApp number (`WA_BOT
 1. In .env: `WA_TRANSPORT=bridge`, `WA_BOT_NUMBER`, `WA_OWNER`.
 2. A separate environment for the bridge, deliberately with no access to .env and the keys:
    ```bash
-   python3.12 -m venv venv_wa && venv_wa/bin/pip install neonize
+   python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt
    WA_BOT_NUMBER=9725XXXXXXXX venv_wa/bin/python whatsapp/bridge.py
    ```
 3. On the first run a pairing code is written to `data/wa_bridge/pair_code.txt`. On the bot's phone: WhatsApp → Linked devices → Link a device → "Link with phone number" → type the code.

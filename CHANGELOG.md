@@ -3,6 +3,31 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-28
+
+**Upgrade if you use the linked-device bridge.** WhatsApp now refuses the old library with "Client outdated (405)", so an
+install with neonize 0.5.2 cannot connect. After `git pull`:
+`venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`, then restart `smart-study-wa-bridge`. The pairing is kept.
+
+### Security
+- **Libraries with known vulnerabilities:** pillow 13, pypdf 7.4.2, certifi, soupsieve 4.1, urllib3, filelock, requests,
+  python-dotenv, markdown and tqdm. The recovery files in `deploy/dr/` now pin the same versions that run.
+- **Per-person limits** (`utils/sender_quota.py`): anyone who is not the owner has a cap on messages and paid model calls,
+  per day and per 10 minutes, and all of them together have a dollar cap. Long texts are cut; big media is not read.
+- **Who wrote it is checked again in the worker:** a spool file cannot claim to be the owner, in a group or over the Meta
+  webhook; a forwarded "1" or "yes" no longer answers an open question.
+- **Bridge:** files are downloaded only for the owner and the partner; the pairing secret allows 5 guesses per chat and is
+  compared in constant time; the forward flag of a document with a caption is read.
+- A contact's messages are passed on only within 30 days of the last task with them.
+
+### Fixed
+- neonize 0.13.0, installed from a pinned file (the setup guides said `pip install neonize`).
+- A message to a phone number whose chat lives on a WhatsApp LID goes to the LID; before, it could report success and
+  never be seen.
+- The bridge watch names an outdated library and how to fix it, no longer says "back" only because the error left the
+  log, and repeats a night alert once in the morning.
+- The deploy gate prints the failing tests first.
+
 ## [1.0.1] - 2026-12-02
 
 ### Added
@@ -60,5 +85,6 @@ The first public release: a self-hosted personal assistant in WhatsApp, with Sma
 ### Fixed
 - A conversation eval depended on the wall clock (the catch-up digest case); it now holds items relative to now.
 
+[1.0.2]: ../../releases/tag/v1.0.2
 [1.0.1]: ../../releases/tag/v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0
