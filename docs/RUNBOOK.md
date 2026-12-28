@@ -151,14 +151,14 @@ tokens in logs and in git (a count only, never the value), a live check of the t
 
 Goal: under an hour. You need: your computer (code + `.env`) and the backup on Drive. This is the manual way; one command that does most of it: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md). A first install with no backup: skip step 6 and follow [SETUP.md](../SETUP.md) for the keys.
 
-**Status, 28/12/2026.** Practiced in a clean Ubuntu 24.04 container (x86, systemd running, placeholder settings, a local folder instead of Drive, a throwaway GPG key):
+**Status, 28/12/2026.** Practiced in a clean Ubuntu 24.04 container (x86, systemd running, placeholder settings, a local folder instead of Drive, a throwaway GPG key). Steps 2 and 4 were also run in a clean Ubuntu 22.04 container:
 
 | Step | Exercised | Still needs a real server |
 |---|---|---|
 | 1. Oracle | nothing | all of it: the ARM instance, its disk, the network rules |
-| 2. System | the packages, `ufw` | Ubuntu 22.04 with the deadsnakes PPA; ARM packages |
+| 2. System | the packages on 24.04, and on 22.04 with the deadsnakes PPA; `ufw` on 24.04 | ARM packages |
 | 3. Code | all of it, with a local path for the first push | the first push from another computer |
-| 4. Environment | both venvs, `--init`, the hooks. Afterwards a push over SSH was tested and deployed, and a push with a failing test was rejected | the Chromium download; the live Gemini check after a deploy (needs a key) |
+| 4. Environment | both venvs, Chromium (it opened a page), `--init`, the hooks. Afterwards a push over SSH was tested and deployed, and a push with a failing test was rejected | the live Gemini check after a deploy (needs a key) |
 | 5. Secrets | encrypt, decrypt and compare; sshd and fail2ban start with the hardening files | your real key and `.env`; `rclone` signed in to Google Drive |
 | 6. Data | backup and restore of sample data; `backup_restore_test.py --dry` | a full-size restore from Drive; the vault command as written here |
 | 7. Services and cron | dashboard, worker and bridge start and stay up with the hardening; logrotate and both crontabs are accepted; one cron job run by hand | the bridge connected to WhatsApp (pairing); a night of cron |
