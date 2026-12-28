@@ -59,11 +59,13 @@
 
 ## 3. אתר הלימוד
 
-**לראות איך הוא נראה, על המחשב שלך.** בלי מפתח, בלי שרת ובלי סיסמה. אחרי התקנת הספריות (`pip install -r requirements.txt`):
+**לראות איך הוא נראה, על המחשב שלך.** בלי מפתח, בלי שרת ובלי סיסמה. בתיקיית הפרויקט, עם Python 3.12:
 
 </div>
 
 ```bash
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 python scripts/serve_site.py --demo
 ```
 

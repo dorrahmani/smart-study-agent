@@ -92,6 +92,14 @@ class GreenApiProvider(Provider):
     def _url(self, method: str, base: str | None = None, *extra: str) -> str:
         return '/'.join([f'{base or self.api}/waInstance{self.id}/{method}/{self.token}', *extra])
 
+    def _call(self, method: str, url: str, **kw):
+        """Every request goes through here: the text of a requests error holds the URL, and the URL holds the token."""
+        try:
+            return getattr(self.http, method)(url, **kw)
+        except Exception as e:
+            why = type(e).__name__
+        raise RuntimeError(f'green api: {why}')       # outside the except: no original error attached to it
+
     @staticmethod
     def _json(r) -> dict:
         if r.status_code >= 400:                      # never put the URL (it holds the token) in the error
@@ -107,22 +115,22 @@ class GreenApiProvider(Provider):
         body = {'chatId': to_green(chat), 'message': text}
         if quote and quote.get('id'):
             body['quotedMessageId'] = str(quote['id'])
-        return str(self._json(self.http.post(self._url('sendMessage'), json=body, timeout=30)).get('idMessage') or '')
+        return str(self._json(self._call('post', self._url('sendMessage'), json=body, timeout=30)).get('idMessage') or '')
 
     def send_file(self, chat: str, path, caption: str = '', kind: str = 'document') -> str:
         p = Path(path)
         mime = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
         with open(p, 'rb') as f:
-            r = self.http.post(self._url('sendFileByUpload', self.media),
-                               data={'chatId': to_green(chat), 'fileName': p.name, 'caption': caption or ''},
-                               files={'file': (p.name, f, mime)}, timeout=180)
+            r = self._call('post', self._url('sendFileByUpload', self.media),
+                           data={'chatId': to_green(chat), 'fileName': p.name, 'caption': caption or ''},
+                           files={'file': (p.name, f, mime)}, timeout=180)
         return str(self._json(r).get('idMessage') or '')
 
     # ── receiving ────────────────────────────────────────────────────────────
 
     def status(self) -> str:
         try:
-            st = self._json(self.http.get(self._url('getStateInstance'), timeout=20)).get('stateInstance', '')
+            st = self._json(self._call('get', self._url('getStateInstance'), timeout=20)).get('stateInstance', '')
         except Exception as e:
             log.warning('getStateInstance failed: %s', e)
             return 'unknown'
@@ -133,7 +141,7 @@ class GreenApiProvider(Provider):
         if not self._own and (not self._own_at or time.time() - self._own_at > 300):
             self._own_at = time.time()
             try:
-                d = self._json(self.http.get(self._url('getWaSettings'), timeout=20))
+                d = self._json(self._call('get', self._url('getWaSettings'), timeout=20))
                 self._own = {u for u in (_user(d.get('phone')), _user(d.get('chatId'))) if u}
             except Exception as e:
                 log.warning('getWaSettings failed: %s', type(e).__name__)      # a requests error can hold the URL
@@ -142,20 +150,20 @@ class GreenApiProvider(Provider):
     def file_url(self, chat_id: str, msg_id: str) -> str:
         """The download link of a file sent earlier (a quoted one often comes without a link). '' on failure."""
         try:
-            r = self.http.post(self._url('downloadFile'), json={'chatId': chat_id, 'idMessage': msg_id}, timeout=60)
+            r = self._call('post', self._url('downloadFile'), json={'chatId': chat_id, 'idMessage': msg_id}, timeout=60)
             return str(self._json(r).get('downloadUrl') or '')
         except Exception as e:
             log.warning('downloadFile failed: %s', type(e).__name__)
             return ''
 
     def next_notification(self) -> dict | None:
-        r = self.http.get(self._url('receiveNotification'), params={'receiveTimeout': self.receive_timeout},
-                          timeout=self.receive_timeout + 15)
+        r = self._call('get', self._url('receiveNotification'), params={'receiveTimeout': self.receive_timeout},
+                       timeout=self.receive_timeout + 15)
         data = self._json(r)
         return data if data and data.get('receiptId') is not None else None
 
     def ack(self, receipt_id) -> None:
-        self._json(self.http.delete(self._url('deleteNotification', None, str(receipt_id)), timeout=20))
+        self._json(self._call('delete', self._url('deleteNotification', None, str(receipt_id)), timeout=20))
 
     def download(self, url: str, msg_id: str, name: str) -> str:
         """A file from the message into data/wa_media (the only folder the worker reads media from). '' on failure."""
@@ -166,7 +174,7 @@ class GreenApiProvider(Provider):
         out = self.media_dir / f'{safe_id}__{safe_name}'
         try:
             self.media_dir.mkdir(parents=True, exist_ok=True)
-            r = self.http.get(url, timeout=120, stream=True)
+            r = self._call('get', url, timeout=120, stream=True)
             if r.status_code >= 400:
                 raise RuntimeError(f'HTTP {r.status_code}')
             size = 0

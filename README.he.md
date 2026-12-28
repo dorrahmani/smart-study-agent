@@ -178,7 +178,8 @@ flowchart LR
 </div>
 
 ```bash
-python -m venv venv && venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate (again in every new terminal)
+pip install -r requirements.txt
 python scripts/setup_check.py --init       # .env from the template (SSA_STUDY=0)
 python scripts/setup_check.py              # what is still missing on your path
 python scripts/install_git_hooks.py        # every push runs the leak scan first

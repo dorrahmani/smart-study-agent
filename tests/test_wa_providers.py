@@ -428,6 +428,29 @@ def test_green_group_friend_and_debate(gate, tmp_path):
     assert m['role'] == 'group_member' and m['debate'] and m['text'] == 'לא נכון'
 
 
+def test_green_network_errors_never_carry_the_token(tmp_path, caplog):
+    """A requests error quotes the URL, and the URL holds the token: not in the log, a receipt or the error itself."""
+    class Down:
+        def _fail(self, url, **_):
+            raise OSError(f'Max retries exceeded with url: {url}')
+        get = post = delete = _fail
+    p = ga(Down(), tmp_path)
+    assert p.status() == 'unknown' and p.own_ids() == set() and p.file_url(GROUP, 'S1') == ''
+    f = tmp_path / 'a.pdf'
+    f.write_bytes(b'x')
+    receipts = [base.deliver(p, {'to': OWNER, 'text': 'hi'}),
+                base.deliver(p, {'to': OWNER, 'kind': 'image', 'path': str(f)})]
+    errors = []
+    for call in (p.receive, lambda: p.ack(1)):
+        with pytest.raises(RuntimeError) as e:
+            call()
+        errors.append(repr(e.getrepr(style='long')) + str(e.value))
+        assert e.value.__context__ is None
+    assert not any(r['ok'] for r in receipts)
+    assert p.download(f'https://dl.example.test/{TOKEN}', 'M1', 'a.jpg') == ''
+    assert TOKEN not in caplog.text + json.dumps(receipts) + ''.join(errors)
+
+
 def test_green_status_feeds_the_link_watch(tmp_path):
     assert ga(FakeHttp()).status() == 'connected'
     base.write_status('connected', tmp_path, 123.0)

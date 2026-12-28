@@ -43,8 +43,8 @@ Full steps: [SETUP.md §A3](../SETUP.md#a3-whatsapp-your-number). In short:
 2. Its own venv, with no access to `.env`: `python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`.
 3. `config/wa_bridge.env` (chmod 600) with only `WA_BOT_NUMBER`, `WA_ALLOWED=<your number>` (and optionally
    `WA_PAIR_SECRET`).
-4. First run writes a pairing code to `data/wa_bridge/pair_code.txt`. On the **bot's** phone: WhatsApp → Linked
-   devices → Link a device → "Link with phone number instead" → type the code.
+4. First run (`(set -a; . config/wa_bridge.env; venv_wa/bin/python whatsapp/bridge.py)`) writes a pairing code to `data/wa_bridge/pair_code.txt`. On the **bot's** phone: WhatsApp → Linked
+   devices → Link a device → "Link with phone number instead" → type the code. Once it is connected, stop it with Ctrl+C.
 5. Install `deploy/systemd/smart-study-wa-bridge.service` (+ its hardening drop-in) and `smart-study-wa-worker.service`.
 
 ## 2b. Green API

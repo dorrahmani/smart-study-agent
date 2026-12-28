@@ -55,17 +55,21 @@ Write down their answers in a short checklist and show it.
 
 ```bash
 python3.12 -m venv venv && venv/bin/pip install -r requirements.lock.txt   # Windows: venv\Scripts\pip
-python scripts/setup_check.py --init            # add --student for path 2
-python scripts/install_git_hooks.py             # leak scan before every push
+venv/bin/python scripts/setup_check.py --init   # add --student for path 2; also creates logs/ and data/wa_*
+venv/bin/python scripts/install_git_hooks.py    # leak scan before every push
 ```
+
+From here on run every script with `venv/bin/python` (Windows: `venv\Scripts\python`): the system `python` does not have
+the packages.
 
 Then ask the user to open `.env` in their editor and fill in, themselves: `GEMINI_API_KEY`, `WA_OWNER` (their own
 number, digits only, e.g. 9725XXXXXXXX), `WA_OWNER_NAME`, `WA_TRANSPORT` (`bridge` or `green_api`), and for the bridge
-`WA_BOT_NUMBER`. Recommend `SSA_BRAIN=1`. On a server: `chmod 600 .env`. Run `python scripts/setup_check.py` again.
+`WA_BOT_NUMBER`. Recommend `SSA_BRAIN=1`. On a server: `chmod 600 .env`. Run `venv/bin/python scripts/setup_check.py` again.
 
 ## Step 4: WhatsApp
 
-Follow `docs/WHATSAPP_SETUP.md` §2a (bridge) or §2b (Green API) for the connector they chose. For the bridge, the
+Follow `docs/WHATSAPP_SETUP.md` §2a (bridge) or §2b (Green API) for the connector they chose. For the bridge, they
+fill in `config/wa_bridge.env` first (`WA_BOT_NUMBER`, and `WA_ALLOWED` = their own number, or it ignores them); the
 pairing code appears in `data/wa_bridge/pair_code.txt`: tell them to open that file themselves and type the code on
 the bot's phone. For Green API, they create `config/wa_greenapi.env` themselves (you may create an empty template with
 only the key names and `chmod 600` it). Install the systemd units from `deploy/systemd/`, adjusting paths if their
@@ -80,8 +84,8 @@ Funnel), the deploy gate (`deploy/hooks/README.md`), encrypted backups (`docs/DI
 ## Step 6: verify
 
 ```bash
-PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
-python scripts/setup_check.py                   # ends with "✅ ready"
+PYTHONIOENCODING=utf-8 venv/bin/python -m tests.test_assistant_only
+venv/bin/python scripts/setup_check.py               # ends with "✅ ready"
 ```
 
 Then ask them to send "היי" ("hi") to the bot from their own phone, then "מה מחכה לי" ("what is waiting for me").

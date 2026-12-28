@@ -26,8 +26,9 @@ BACKUP_PATHS=(
 # Drive as-is. Now they are tarred and GPG-encrypted to a public key; the
 # PRIVATE key exists only on the owner's PC (see docs/RUNBOOK.md, "restore secrets").
 # Missing key → the backup FAILS (alert) instead of falling back to plaintext.
-BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"   # set in .env: your GPG key fingerprint (gpg --list-keys)
-SECRET_REPO_PATHS=(".env" "config/secrets" "config/gmail_token.pickle" "config/gcal_token.json" "config/wa_bridge.env" "data/wa_bridge"
+# your GPG key fingerprint (gpg --list-keys), from .env: cron does not load that file, so it is read here
+BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-$(sed -n 's/^BACKUP_GPG_RECIPIENT=//p' "$REPO/.env" 2>/dev/null | tail -1 | sed 's/ #.*//' | tr -d "\"' \r")}"
+SECRET_REPO_PATHS=(".env" "config/secrets" "config/gmail_token.pickle" "config/gcal_token.json" "config/wa_bridge.env" "config/wa_greenapi.env" "data/wa_bridge"
                    "config/tau_mail_token.json" "config/claude_agent.env")   # 20/11: the last two were never backed up
 SECRET_HOME_PATHS=(".config/rclone/rclone.conf" ".notebooklm/profiles/default/storage_state.json" ".notebooklm/storage_state.json"
                    ".notebooklm/profiles/default/master_token.json" ".notebooklm/config.json")

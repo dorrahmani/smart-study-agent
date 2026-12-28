@@ -57,10 +57,12 @@ anywhere. Details: [SETUP.md, part B](../SETUP.md#part-b-the-study-domain-).
 
 ## 3. The study website
 
-**See what it looks like, on your own computer.** No key, no server, no password. After installing the libraries
-(`pip install -r requirements.txt`):
+**See what it looks like, on your own computer.** No key, no server, no password. In the project folder, with
+Python 3.12:
 
 ```bash
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt
 python scripts/serve_site.py --demo
 ```
 
