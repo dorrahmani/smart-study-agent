@@ -2,7 +2,8 @@
 scripts/setup_check.py — tells you what is still missing before the assistant can run.
 
     python scripts/setup_check.py                   # check only (never prints secret values)
-    python scripts/setup_check.py --init            # also create .env from .env.example (never overwrites)
+    python scripts/setup_check.py --init            # also create .env from .env.example (never overwrites) and the
+                                                    # folders the systemd services need (logs/, data/wa_*)
     python scripts/setup_check.py --init --student  # …and config/courses.yaml / professors.yaml for the student domain
 
 Two setup paths (SETUP.md):
@@ -30,6 +31,7 @@ REQUIRED_ENV = {
     'WA_OWNER': 'YOUR WhatsApp number, digits only (9725XXXXXXXX) — the only one the bot obeys',
 }
 BRIDGE_ENV = {'WA_BOT_NUMBER': 'the number the bridge is linked to: a second SIM / eSIM, not WA_OWNER'}
+BRIDGE_FILE_KEYS = ('WA_BOT_NUMBER', 'WA_ALLOWED')     # config/wa_bridge.env: all that the bridge process sees
 GREEN_API_KEYS = ('GREEN_API_ID_INSTANCE', 'GREEN_API_TOKEN_INSTANCE')
 OPTIONAL_ENV = {
     'WA_OWNER_NAME': 'how the bot calls you',
@@ -51,6 +53,8 @@ STUDENT_OPTIONAL_ENV = {
     'GMAIL_CREDENTIALS_JSON': 'summaries by e-mail (Gmail OAuth desktop client)',
     'RECIPIENT_EMAIL': 'where summaries are e-mailed',
 }
+# the services in deploy/systemd/ do not start without these (systemd exits with 209/STDOUT or 226/NAMESPACE)
+RUNTIME_DIRS = ('logs', 'data/wa_bridge', 'data/wa_spool', 'data/wa_outbox', 'data/wa_media')
 PACKAGES = ['dotenv', 'yaml', 'requests', 'google.genai']
 STUDENT_PACKAGES = ['playwright', 'streamlit', 'bs4']
 
@@ -82,6 +86,9 @@ def init(student: bool) -> None:
         else:
             shutil.copyfile(s, d)
             print(f'{OK} created {dst} from {src} — now edit it')
+    for d in RUNTIME_DIRS:
+        (ROOT / d).mkdir(parents=True, exist_ok=True)
+    print(f'{OK} folders for the services: {", ".join(RUNTIME_DIRS)}')
     if student:
         print(f'{WARN} set SSA_STUDY=1 in .env to switch the student domain on')
 
@@ -107,17 +114,39 @@ def _transport(env: dict) -> str:
     return (env.get('WA_TRANSPORT') or 'bridge').strip().lower()
 
 
+def _file_keys(name: str) -> set[str]:
+    """The names that have a value in config/<name>. The values themselves are never returned."""
+    f = ROOT / 'config' / name
+    if not f.exists():
+        return set()
+    return {ln.split('=', 1)[0].strip() for ln in f.read_text(encoding='utf-8', errors='replace').splitlines()
+            if '=' in ln and not ln.lstrip().startswith('#') and ln.split('=', 1)[1].strip()}
+
+
+def _pip_hint() -> str:
+    """What to run when a package is missing. A plain `python` is often the system one, not the project's venv."""
+    if sys.prefix != sys.base_prefix:
+        return 'python -m pip install -r requirements.txt'
+    exe = 'venv/Scripts/python.exe' if os.name == 'nt' else 'venv/bin/python'
+    if (ROOT / exe).exists():
+        return f'this is not the project venv; run: {exe} scripts/setup_check.py'
+    return 'no venv yet: SETUP.md §A1'
+
+
 def _check_transport(env: dict) -> int:
     """The provider's own settings (docs/WHATSAPP_SETUP.md). Prints names only, never values."""
     t = _transport(env)
     if t == 'bridge':
-        return _check_env(env, BRIDGE_ENV, {})
+        bad = _check_env(env, BRIDGE_ENV, {})
+        missing = [k for k in BRIDGE_FILE_KEYS if k not in _file_keys('wa_bridge.env')]
+        if missing:
+            print(f'{BAD} config/wa_bridge.env needs: {", ".join(missing)} (WA_ALLOWED = your own number: the bridge '
+                  'cannot read .env and ignores everyone else; SETUP.md §A3)')
+            return bad + 1
+        print(f'{OK} config/wa_bridge.env has WA_BOT_NUMBER and WA_ALLOWED')
+        return bad
     if t == 'green_api':
-        f = ROOT / 'config' / 'wa_greenapi.env'
-        keys = set()
-        if f.exists():
-            keys = {ln.split('=', 1)[0].strip() for ln in f.read_text(encoding='utf-8', errors='replace').splitlines()
-                    if '=' in ln and not ln.lstrip().startswith('#') and ln.split('=', 1)[1].strip()}
+        keys = _file_keys('wa_greenapi.env')
         missing = [k for k in GREEN_API_KEYS + ('WA_ALLOWED',) if k not in keys]
         if missing:
             print(f'{BAD} config/wa_greenapi.env needs: {", ".join(missing)} (docs/WHATSAPP_SETUP.md)')
@@ -182,7 +211,7 @@ def main() -> int:
             importlib.import_module(m)
             print(f'{OK} {m}')
         except Exception:
-            print(f'{BAD} {m} — pip install -r requirements.txt'); bad += 1
+            print(f'{BAD} {m} — {_pip_hint()}'); bad += 1
     if study:
         ff = os.environ.get('FFMPEG_PATH') or shutil.which('ffmpeg')
         print(f'{OK} ffmpeg' if ff else f'{WARN} ffmpeg not found — needed for audio/board reading (set FFMPEG_PATH)')
@@ -199,7 +228,7 @@ def main() -> int:
         print(f'{WARN} GEMINI_API_KEY does not look like a Google key (should start with AIza)')
     if env.get('WA_BOT_NUMBER') and env.get('WA_BOT_NUMBER') == env.get('WA_OWNER'):
         print(f'{BAD} WA_BOT_NUMBER == WA_OWNER — the bridge ignores messages from its own account, so the bot would '
-              'never hear you: the bot needs a second number (SIM / eSIM), SETUP.md §א3'); bad += 1
+              'never hear you: the bot needs a second number (SIM / eSIM), SETUP.md §A3'); bad += 1
 
     if study:
         print('\n── .env: the student domain')
@@ -219,7 +248,7 @@ def main() -> int:
         print(f'{OK} {what}' if p.exists() else f'{WARN} not yet: {what}')
     wa = ROOT / 'data' / 'wa_bridge'
     if _transport(env) == 'bridge':
-        print(f'{OK} WhatsApp bridge session' if wa.exists() and any(wa.iterdir())
+        print(f'{OK} WhatsApp bridge session' if (wa / 'session.sqlite3').exists()
               else f'{WARN} not yet: WhatsApp bridge — pair it once (SETUP.md §A3)')
 
     print('\n── safety')

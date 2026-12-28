@@ -7,7 +7,7 @@ First of all, always: `python scripts/setup_check.py`. It knows which path you a
 ## 🚀 Setup
 
 **Where do I start?**
-`python -m venv venv`, `venv/bin/pip install -r requirements.txt`, then `python scripts/setup_check.py --init` (creates `.env` from `.env.example`). After that `SETUP.md` in order, and after each step `python scripts/setup_check.py` again. The easiest way: open the folder in Claude Code and ask "help me set this up" (it works from `CLAUDE.md` and does not touch the keys).
+`python3.12 -m venv venv`, `source venv/bin/activate` (Windows: `venv\Scripts\activate`; again in every new terminal), `pip install -r requirements.txt`, then `python scripts/setup_check.py --init` (creates `.env` from `.env.example`). After that `SETUP.md` in order, and after each step `python scripts/setup_check.py` again. The easiest way: open the folder in Claude Code and ask "help me set this up" (it works from `CLAUDE.md` and does not touch the keys).
 
 **A server or my computer?**
 A server is recommended: Oracle Cloud Always Free (Ubuntu 22.04 ARM), $0, and the bot is available 24/7. On your computer (Windows/Mac/Linux) you can try it and develop, but the bot answers only while the computer is on and connected (`SETUP.md` §0).
@@ -42,7 +42,7 @@ Yes. The bot runs as a **linked device** (like WhatsApp Web) of one WhatsApp num
 
 **How do I connect the bot to WhatsApp?**
 1. In `.env`: `WA_TRANSPORT=bridge`, `WA_BOT_NUMBER`, `WA_OWNER`.
-2. `python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`, then `WA_BOT_NUMBER=9725XXXXXXXX venv_wa/bin/python whatsapp/bridge.py`.
+2. `python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt`, create `config/wa_bridge.env` with `WA_BOT_NUMBER` and `WA_ALLOWED` (your own number), then run the bridge (the exact commands: `SETUP.md` §A3).
 3. The pairing code is written to `data/wa_bridge/pair_code.txt`. On the bot's phone: WhatsApp → Linked devices → Link a device → "Link with phone number" → the code.
 4. On the server: the services from `deploy/systemd/` (`SETUP.md` §A3 step 4).
 
@@ -172,7 +172,9 @@ The assistant is driven in Hebrew; the examples are what you write to it, with E
 | `WA_BOT_NUMBER == WA_OWNER` | The same number: the bot will not hear you. You need a second number for the bot |
 | `TELEGRAM_USER_ID is empty while a bot token is set` | Without `TELEGRAM_USER_ID` the Telegram bot answers anyone. Fill it in, or delete `TELEGRAM_BOT_TOKEN` |
 | `need 3.11+ (3.12 recommended)` | Install Python 3.12 and recreate the `venv` |
-| `<package> — pip install -r requirements.txt` / `ModuleNotFoundError` | The environment is not active or an install is missing: `venv/bin/pip install -r requirements.txt` |
+| `<package> — this is not the project venv` / `ModuleNotFoundError` | The environment is not active: `source venv/bin/activate`, then again. Still missing: `pip install -r requirements.txt` |
+| `config/wa_bridge.env needs: ...` | The bridge cannot read `.env`, so its two numbers go in this file too (`SETUP.md` §A3 step 2) |
+| A service stops with `209/STDOUT` or `226/NAMESPACE` | `logs/` or `data/wa_*` is missing: `python scripts/setup_check.py --init` creates them |
 | `ffmpeg not found` | Only for the study layer (audio and board reading). Install ffmpeg or set `FFMPEG_PATH` |
 | `config/courses.yaml missing` | `python scripts/setup_check.py --init --student`, then edit |
 | `SSA_ACTIVE_COURSES lists keys not in courses.yaml` | The keys in `SSA_ACTIVE_COURSES` must be exactly as in `config/courses.yaml` |

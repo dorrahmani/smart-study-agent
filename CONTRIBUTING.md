@@ -6,7 +6,8 @@ useful". Read [docs/METHODOLOGY.md](docs/METHODOLOGY.md) once; it explains the r
 ## Getting started
 
 ```bash
-python -m venv venv && venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate (again in every new terminal)
+pip install -r requirements.txt pytest
 python scripts/install_git_hooks.py        # every push runs the leak scan first
 python -m pytest tests/ -q                 # everything
 PYTHONIOENCODING=utf-8 python -m tests.test_safety_critical   # the deploy gate

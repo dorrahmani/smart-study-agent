@@ -1,6 +1,6 @@
 # Runbook — Smart Study Agent
 
-What to do when something does not work. Sections 1–2 are based on commands that were run on the real system (09/2026); section 3 (building from scratch) has not yet been practiced end to end.
+What to do when something does not work. Sections 1–2 are based on commands that were run on the real system (09/2026); section 3 (building from scratch) was practiced on 28/12/2026 in a clean container, not yet on a real new server: its status table says exactly what ran.
 
 ---
 
@@ -149,34 +149,68 @@ tokens in logs and in git (a count only, never the value), a live check of the t
 
 ## 3. Building a new server from scratch (a disaster)
 
-Goal: under an hour. You need: your computer (code + `.env`) and the backup on Drive.
+Goal: under an hour. You need: your computer (code + `.env`) and the backup on Drive. This is the manual way; one command that does most of it: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md). A first install with no backup: skip step 6 and follow [SETUP.md](../SETUP.md) for the keys.
 
-1. **Oracle**: a new instance, Ubuntu 22.04 ARM (Ampere A1, 4 OCPU / 24GB), the public key `ssh-key-2026-05-16`.
+**Status, 28/12/2026.** Practiced in a clean Ubuntu 24.04 container (x86, systemd running, placeholder settings, a local folder instead of Drive, a throwaway GPG key):
+
+| Step | Exercised | Still needs a real server |
+|---|---|---|
+| 1. Oracle | nothing | all of it: the ARM instance, its disk, the network rules |
+| 2. System | the packages, `ufw` | Ubuntu 22.04 with the deadsnakes PPA; ARM packages |
+| 3. Code | all of it, with a local path for the first push | the first push from another computer |
+| 4. Environment | both venvs, `--init`, the hooks. Afterwards a push over SSH was tested and deployed, and a push with a failing test was rejected | the Chromium download; the live Gemini check after a deploy (needs a key) |
+| 5. Secrets | encrypt, decrypt and compare; sshd and fail2ban start with the hardening files | your real key and `.env`; `rclone` signed in to Google Drive |
+| 6. Data | backup and restore of sample data; `backup_restore_test.py --dry` | a full-size restore from Drive; the vault command as written here |
+| 7. Services and cron | dashboard, worker and bridge start and stay up with the hardening; logrotate and both crontabs are accepted; one cron job run by hand | the bridge connected to WhatsApp (pairing); a night of cron |
+| 8. Verification | `setup_check.py`, the safety tests, the dashboard answers on the server | the SSH tunnel from a computer; `dress_rehearsal.py`; a real message to the bot |
+
+1. **Oracle**: a new instance, Ubuntu 22.04 ARM (Ampere A1, 4 OCPU / 24GB), your SSH public key.
 2. **System**:
    ```bash
-   sudo apt update && sudo apt install -y software-properties-common git ffmpeg rclone ufw gnupg
-   sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt install -y python3.12 python3.12-venv python3.12-dev
+   sudo apt update && sudo apt install -y software-properties-common git ffmpeg libmagic1 rclone ufw gnupg
+   sudo add-apt-repository -y ppa:deadsnakes/ppa      # Ubuntu 22.04 only; 24.04 has python3.12
+   sudo apt install -y python3.12 python3.12-venv python3.12-dev
    sudo ufw allow 22/tcp && sudo ufw enable
    ```
-3. **Code** (from the computer): create a bare repo on the server, install the hooks from `deploy/hooks/`, then `git remote set-url vm ...` + `git push vm`.
-4. **Environment**:
+3. **Code**, without the deploy gate for now: the gate runs the tests in the `venv` of step 4, so with the hooks already in place it rejects the first push.
    ```bash
-   cd ~/smart_study_agent && python3.12 -m venv venv && venv/bin/pip install -r requirements.lock.txt && venv/bin/playwright install --with-deps chromium
+   # on the server
+   git init -q --bare -b main ~/smart_study_agent.git
+   # on the computer, in the project folder (if `vm` exists from the old server: git remote set-url vm ...)
+   git remote add vm ubuntu@<your-server>:smart_study_agent.git && git push vm HEAD:main
+   # on the server
+   mkdir -p ~/smart_study_agent && git --git-dir="$HOME/smart_study_agent.git" --work-tree="$HOME/smart_study_agent" checkout -f main
    ```
-5. **Secrets**: `scp .env` from the computer (chmod 600), or decrypt `secrets.tar.gz.gpg` (see "Restoring secrets") · `rclone.conf` (see `scripts/vm_setup_rclone.sh`).
+4. **Environment**, the folders the services need (`--init`), and then the deploy gate:
+   ```bash
+   cd ~/smart_study_agent && python3.12 -m venv venv && venv/bin/pip install -r requirements.lock.txt
+   venv/bin/playwright install --with-deps chromium
+   python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt
+   venv/bin/python scripts/setup_check.py --init
+   install -m 755 deploy/hooks/pre-receive deploy/hooks/post-receive ~/smart_study_agent.git/hooks/
+   ```
+   `--init` also makes an empty `.env`; step 5 replaces it.
+5. **Secrets**: `scp .env` from the computer (chmod 600), or decrypt `secrets.tar.gz.gpg` (see "Restoring secrets"): what is under `.config/` and `.notebooklm/` goes to the home folder, the rest into `~/smart_study_agent`. That includes `config/wa_bridge.env`, which the bridge does not start without · `rclone.conf` (see `scripts/vm_setup_rclone.sh`).
    Hardening: `sudo install -m 644 deploy/ssh/00-hardening.conf /etc/ssh/sshd_config.d/` (with the safety net!) · `sudo apt install fail2ban && sudo install -m 644 deploy/fail2ban/sshd-local.conf /etc/fail2ban/jail.d/`
-   The public key for the backup: `gpg --armor --export <YOUR_GPG_FINGERPRINT>` on the computer → `gpg --import` on the server.
-6. **Data from the backup** (every path returns to its place):
+   The public key for the backup: `gpg --armor --export <YOUR_GPG_FINGERPRINT>` on the computer → `gpg --import` on the server, and its fingerprint in `.env` as `BACKUP_GPG_RECIPIENT`.
+6. **Data from the backup** (every path returns to its place; the vault lives outside the project):
    ```bash
-   D=<YYYY-MM-DD>; rclone copy gdrive:smart-study-agent-backup/$D/ ~/smart_study_agent/ && chmod 600 ~/smart_study_agent/.env ~/smart_study_agent/config/*.pickle
+   B=gdrive:smart-study-agent-backup/<YYYY-MM-DD>
+   rclone copy "$B" ~/smart_study_agent --update --exclude 'obsidian-vault/**' --exclude '*.gpg'
+   rclone copy "$B/obsidian-vault" "$HOME/Documents/Obsidian Vault/Smart Study Agent" --update    # only if you use Obsidian
    ```
+   The assistant's own state (tasks, conversations, what was already sent) is in `state.tar.gz.gpg`: decrypt it like the secrets and extract it into `~/smart_study_agent`.
 7. **Services and cron**:
    ```bash
-   sudo cp deploy/systemd/*.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now dashboard smart-study-wa-worker smart-study-wa-bridge   # not smart-study-bot (Telegram, deleted 10/11)
+   cd ~/smart_study_agent
+   sudo cp deploy/systemd/{dashboard,smart-study-wa-worker,smart-study-wa-bridge}.service /etc/systemd/system/
+   sudo install -D -m 644 deploy/systemd/hardening/hardening.conf /etc/systemd/system/dashboard.service.d/hardening.conf
+   sudo install -D -m 644 deploy/systemd/hardening/smart-study-wa-bridge.conf /etc/systemd/system/smart-study-wa-bridge.service.d/hardening.conf
+   sudo systemctl daemon-reload && sudo systemctl enable --now dashboard smart-study-wa-worker smart-study-wa-bridge
    sudo install -m 644 deploy/logrotate/smart-study /etc/logrotate.d/smart-study
-   crontab deploy/crontab.txt
+   crontab deploy/crontab.txt      # the assistant only: deploy/crontab.assistant.txt
    ```
-8. **Verification**: `python -m tests.test_safety_critical` · `scripts/dress_rehearsal.py --no-email` · `דשבורד.bat` (update the IP).
+8. **Verification**: `venv/bin/python scripts/setup_check.py` · `PYTHONIOENCODING=utf-8 venv/bin/python -m tests.test_safety_critical` · `systemctl is-active dashboard smart-study-wa-worker smart-study-wa-bridge` · the dashboard through a tunnel (`ssh -L 8501:127.0.0.1:8501 ubuntu@<your-server>`, then <http://127.0.0.1:8501>) · with studies: `venv/bin/python scripts/dress_rehearsal.py --no-email`. Then update the server's address in your computer's shortcuts.
 
 ## 4. Start of a new semester — checklist
 

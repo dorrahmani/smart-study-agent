@@ -4,7 +4,7 @@
 #   bash scripts/dr/from_pc.sh ubuntu@<new-server-ip> [--key ~/.ssh/smart_study.key] [--date YYYY-MM-DD]
 #                              [--secrets-dir DIR] [--remote gdrive:smart-study-agent-backup] [-- <rebuild.sh options>]
 #
-# 1. pushes the code (the newer of vm/main and master) into a bare repo on the server (push-to-deploy comes back);
+# 1. pushes the code (the newer of vm/main and your main / master) into a bare repo on the server (push-to-deploy comes back);
 # 2. downloads secrets.tar.gz.gpg + state.tar.gz.gpg from the newest Drive backup and decrypts them HERE (the private
 #    key lives only on this PC; gpg asks for its passphrase) — or takes an already-decrypted --secrets-dir;
 # 3. streams them to ~/dr_secrets_incoming on the server (700, over ssh — never printed);
@@ -35,9 +35,9 @@ say() { echo "[$(date '+%H:%M:%S')] $*"; }
 # ── 1. code ──
 cd "$REPO" || exit 1
 git fetch -q vm main 2>/dev/null || true          # the old server may be gone; then this just fails quietly
-REF=master
+REF=main; git rev-parse -q --verify refs/heads/main >/dev/null || REF=master     # a public clone has main
 if git rev-parse -q --verify refs/remotes/vm/main >/dev/null; then
-    if git merge-base --is-ancestor master refs/remotes/vm/main; then REF=refs/remotes/vm/main; fi
+    if git merge-base --is-ancestor "$REF" refs/remotes/vm/main; then REF=refs/remotes/vm/main; fi
 fi
 say "code: pushing $REF ($(git log -1 --format='%h %ad %s' --date=short "$REF" | cut -c1-80)) → main"
 "${SSH[@]}" 'command -v git >/dev/null || sudo apt-get install -y -qq git >/dev/null; [ -d ~/smart_study_agent.git ] || git init -q --bare ~/smart_study_agent.git' || exit 1

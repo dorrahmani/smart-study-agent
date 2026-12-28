@@ -25,12 +25,14 @@ You need **Python 3.12** (3.11 at the least) and **git**.
 ## A1. Install
 
 ```bash
-git clone <your-private-repo> assistant && cd assistant
-python3.12 -m venv venv
-venv/bin/pip install -r requirements.txt          # on the server: requirements.lock.txt (pinned versions)
-venv/bin/playwright install --with-deps chromium  # only if you want "sign me up to <link>" (site sign-ups)
-python scripts/setup_check.py --init               # creates .env from the example, with SSA_STUDY=0
+git clone <your-private-repo> smart_study_agent && cd smart_study_agent   # the services and cron expect this name
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
+pip install -r requirements.txt                    # on the server: requirements.lock.txt (pinned versions)
+playwright install --with-deps chromium            # only if you want "sign me up to <link>" (site sign-ups)
+python scripts/setup_check.py --init               # creates .env (SSA_STUDY=0) and the folders the services need
 ```
+
+Every `python` below means the one in this `venv`: in a new terminal run `source venv/bin/activate` again.
 
 (The sign-up command is a Hebrew bot command: "תרשום אותי ל<קישור>".)
 
@@ -58,12 +60,21 @@ Two connectors, chosen with `WA_TRANSPORT` in `.env`; [docs/WHATSAPP_SETUP.md](d
 The bot is a **linked device** (like WhatsApp Web) of a WhatsApp number (`WA_BOT_NUMBER`), and you write to it from your own number (`WA_OWNER`). You need a **separate number for the bot** (a second SIM or a cheap eSIM): the bridge ignores messages sent from the account it is linked to, so on the same number it will not hear you. This is also an unofficial library (neonize), and if a number gets banned, better that it is the bot's number and not yours.
 
 1. In .env: `WA_TRANSPORT=bridge`, `WA_BOT_NUMBER`, `WA_OWNER`.
-2. A separate environment for the bridge, deliberately with no access to .env and the keys:
+2. A separate environment for the bridge, deliberately with no access to .env and the keys. It needs the system library libmagic (Ubuntu: `sudo apt install libmagic1`, Mac: `brew install libmagic`):
    ```bash
    python3.12 -m venv venv_wa && venv_wa/bin/pip install -r deploy/dr/requirements.wa.txt
-   WA_BOT_NUMBER=9725XXXXXXXX venv_wa/bin/python whatsapp/bridge.py
+   nano config/wa_bridge.env && chmod 600 config/wa_bridge.env
    ```
-3. On the first run a pairing code is written to `data/wa_bridge/pair_code.txt`. On the bot's phone: WhatsApp → Linked devices → Link a device → "Link with phone number" → type the code.
+   The file has two lines, digits only and no comments. Without `WA_ALLOWED` the bridge ignores you too:
+   ```
+   WA_BOT_NUMBER=<the bot's number>
+   WA_ALLOWED=<your own number>
+   ```
+   Then start the bridge:
+   ```bash
+   (set -a; . config/wa_bridge.env; venv_wa/bin/python whatsapp/bridge.py)
+   ```
+3. On the first run a pairing code is written to `data/wa_bridge/pair_code.txt`. On the bot's phone: WhatsApp → Linked devices → Link a device → "Link with phone number" → type the code. When the log says "connected to WhatsApp", stop it with Ctrl+C: only one bridge may run at a time.
 4. Services on the server (`deploy/systemd/`; update the paths if the user is not `ubuntu`):
    ```bash
    sudo cp deploy/systemd/smart-study-wa-bridge.service deploy/systemd/smart-study-wa-worker.service /etc/systemd/system/
@@ -88,6 +99,8 @@ The worker does the live work: reminders, follow-up when you do not answer, task
 ```bash
 crontab deploy/crontab.assistant.txt     # UTC. Update the paths if they are not /home/ubuntu/smart_study_agent
 ```
+
+No Drive backup yet? Delete the lines "Drive Backup", "Backup Verify" and "Backup Restore Test" first, or they alert you about a missing backup. To turn it on: set up `rclone` with a remote named `gdrive`, import your public GPG key on the server, and put its fingerprint in `.env` as `BACKUP_GPG_RECIPIENT`.
 
 It contains: a heartbeat, a budget check, an encrypted backup to Drive (needs `BACKUP_GPG_RECIPIENT`), a weekly backup restore test (`scripts/backup_restore_test.py`, without decrypting), a nightly consistency check (`scripts/consistency_check.py`), monitoring of the WhatsApp link with an alert outside WhatsApp (`scripts/wa_bridge_watch.py`: email and/or `NTFY_TOPIC`), a weekly report, a token check, the nightly security check and the improvement loop (§A7).
 
@@ -208,7 +221,8 @@ In a clean clone the tests run against `config/courses.example.yaml` (it is copi
 
 ```bash
 git pull
-venv/bin/pip install -r requirements.txt          # on the server: requirements.lock.txt
+source venv/bin/activate
+pip install -r requirements.txt                    # on the server: requirements.lock.txt
 PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only
 sudo systemctl restart smart-study-wa-worker smart-study-wa-bridge
 ```
