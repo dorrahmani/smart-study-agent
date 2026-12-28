@@ -388,7 +388,7 @@
     }).catch(function () {});
   });
   var g = $('.greet[data-hi]');
-  if (g) { var h = new Date().getHours(); g.textContent = (h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב') + ', המשתמש'; }
+  if (g) { var h = new Date().getHours(); g.textContent = (h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'); }
 
   /* ── flash cards: a card you know comes back later, one you don't comes back soon ── */
   var deck = $('.deck');

@@ -8,6 +8,7 @@ on a rerun. Each tab body lives in dashboard/views/<name>.py; shared helpers in
 dashboard/core.py.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -46,7 +47,7 @@ theme.inject(ROLE)
 
 
 # ─── the top bar: what today is, and the way to the study site ──────────────
-SITE_URL = 'https://your-server.your-tailnet.ts.net/learn/'
+SITE_URL = os.environ.get('SSA_COURSE_SITE_URL', '').strip() or 'https://your-server.your-tailnet.ts.net/learn/'
 DAYS_HE = ('שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת', 'ראשון')
 
 

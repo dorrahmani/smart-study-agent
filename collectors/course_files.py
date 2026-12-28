@@ -15,6 +15,7 @@ an attempt) — it is just left out of the index and looked at again on the next
 """
 from __future__ import annotations
 
+import os
 import html as _html
 import json
 import re
@@ -36,7 +37,7 @@ OFFICE_EXT = ('.ppt', '.pptx')
 CONVERT_TIMEOUT = 180
 CONVERT_MAX_FILE = 300 * 1024 * 1024
 CONVERT_MAX_MEMORY = 4 * 1024 * 1024 * 1024
-SEMESTER_START = date(2026, 10, 18)
+SEMESTER_START = date.fromisoformat(os.environ.get('SSA_SEMESTER_START', '').strip() or '2026-10-18')
 
 
 def _dir(course_key: str) -> Path:

@@ -20,6 +20,10 @@ own number and your own server. Nothing goes out without your ✅.**
 voice-over](docs/assets/demo.mp4)** · [English version with English narration](docs/assets/demo.en.mp4)
 ([GIF](docs/assets/demo.en.gif)) · re-render either from [docs/demo/](docs/demo/).*
 
+> **New here? Read [the simple guide](docs/SIMPLE_GUIDE.md)**: the WhatsApp assistant (built-in bridge **or Green API**),
+> the study system and the **study website**, in plain words. To see the website on your computer with a sample course,
+> no key needed: `python scripts/serve_site.py --demo`
+
 ## 🚀 Start here: set it up with Claude
 
 This repo is made for people who use **[Claude Code](https://claude.com/claude-code)**. Clone it, open the folder in

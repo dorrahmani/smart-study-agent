@@ -149,7 +149,7 @@ The generated file is an example. For each course:
 5. **`sources.moodle.course_id`:** the number in the address `moodle.tau.ac.il/course/view.php?id=...`.
 6. **`settings.schedule.semester_start` / `semester_end`:** outside this window the pipeline does not collect or send. `no_class_dates` for days without classes.
 
-Then `COURSE_NAMES` / `COURSE_ALT_NAMES` in `config/paths.py` if you added a course that is not there (the display name and alternative names that the bot recognizes).
+A course you add gets its display name from `name`. Optional: other names the bot should recognize go in `COURSE_ALT_NAMES` in `config/paths.py`.
 
 Test: `python dry_run.py` (no sending), then `python scripts/dress_rehearsal.py --no-email` on one lecture.
 
@@ -177,7 +177,11 @@ On the server: `scripts/vnc_notebooklm_login.sh` (login through VNC on the serve
 - At another university you need to adapt the login form (the field names) and the base addresses. my.tau (`integrations/tau_portal.py`) and the university email are specific to TAU. Without them the bot simply does not answer exam-hours questions from the site.
 - `scripts/panopto_cookie_probe.py` checks how long the login lasts.
 
-## B6. Full scheduling
+## B6. The study website
+
+What it is, how to see a demo, and how to open it from your phone: [docs/SIMPLE_GUIDE.md §3](docs/SIMPLE_GUIDE.md#3-the-study-website). The nightly pipeline rebuilds it.
+
+## B7. Full scheduling
 
 `deploy/crontab.txt` contains everything in `crontab.assistant.txt` plus the nightly pipeline (`scripts/run_daily.sh`), the pre-class primer, submission tracking, the university email, Moodle messages and NotebookLM. Delete the lines of whatever you did not enable, then `crontab deploy/crontab.txt`. On a Windows computer: `python scheduler/install_task.py` (Task Scheduler).
 

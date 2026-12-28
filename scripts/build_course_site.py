@@ -32,7 +32,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / 'data' / 'site'
-URL = 'https://your-server.your-tailnet.ts.net/learn/'
+URL = os.environ.get('SSA_COURSE_SITE_URL', '').strip() or 'https://your-server.your-tailnet.ts.net/learn/'
 
 # ── markdown → html (math kept for KaTeX) ──────────────────────────────────
 

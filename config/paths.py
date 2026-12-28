@@ -86,6 +86,19 @@ COURSE_NAMES = {
     'microeconomics_2': 'מיקרו כלכלה ב׳',
     'macroeconomics':   'מאקרו כלכלה',
 }
+
+
+def _own_course_names() -> dict[str, str]:
+    """The names of courses you added in config/courses.yaml, so a new course needs no code change."""
+    try:
+        import yaml
+        cfg = yaml.safe_load((CONFIG_DIR / 'courses.yaml').read_text(encoding='utf-8')) or {}
+        return {k: str(c['name']) for k, c in (cfg.get('courses') or {}).items() if isinstance(c, dict) and c.get('name')}
+    except Exception:
+        return {}
+
+
+COURSE_NAMES.update({k: v for k, v in _own_course_names().items() if k not in COURSE_NAMES})
 COURSE_ORDER = list(COURSE_NAMES.keys())
 
 # Courses actively collected this semester (history stays in COURSE_NAMES).

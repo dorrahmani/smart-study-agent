@@ -3,6 +3,19 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-28
+
+### Added
+- **[The simple guide](docs/SIMPLE_GUIDE.md)** (also [in Hebrew](docs/SIMPLE_GUIDE.he.md)): the WhatsApp assistant with
+  the built-in bridge or Green API, the study system and the study website, in plain words.
+- `scripts/serve_site.py`: opens the study website on your own computer only. `--demo` shows a sample course without a key.
+
+### Fixed
+- `SSA_COURSE_SITE_URL` is now used by the site, the dashboard and the bot's "site" link (it was a placeholder address).
+- `SSA_SEMESTER_START` sets the first day of your semester, and a course you add in `config/courses.yaml` shows its name
+  without a code change.
+- The website's greeting no longer ends with a placeholder name.
+
 ## [1.0.2] - 2026-12-28
 
 **Upgrade if you use the linked-device bridge.** WhatsApp now refuses the old library with "Client outdated (405)", so an
