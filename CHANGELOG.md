@@ -3,6 +3,17 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Groups over Green API**, by the bridge's rules: off until `SSA_GROUPS=1` and your "תפעיל כאן" in the group, then only
+  your own message that tags the bot. Replies to a message, an image or a document work too. Green API lists no mentions,
+  so the tag is read from the text and compared with the bot's own number and LID. Tested offline only, not against a
+  live instance. See [WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md#groups).
+
+### Fixed
+- Green API: a forwarded image, voice note or document marked only with `isForwarded` is now treated as forwarded.
+
 ## [1.0.3] - 2026-12-28
 
 ### Added

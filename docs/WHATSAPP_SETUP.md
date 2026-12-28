@@ -24,7 +24,7 @@ The assistant is its own WhatsApp account. You talk to it from your normal numbe
 | Where the session lives | On your server (`data/wa_bridge/`, 600) | At Green API. They can technically read the bot number's messages: you trust a third party |
 | Setup | Pair once with a code from the bot's phone. A separate venv with neonize | Create an instance in their console, scan a QR code there, put two credentials in a file |
 | Your server | No open port; sandboxed process with no access to `.env` | No open port (it polls); sandboxed process; holds only the Green API token |
-| Features | Everything, including groups (when tagged) | Private chats: text, voice notes, images, documents, reactions, replies. **Groups are not supported yet** |
+| Features | Everything, including groups (when tagged) | Private chats: text, voice notes, images, documents, reactions, replies. Groups (when tagged), by the same rules as the bridge; see [Groups](#groups) |
 | Best for | Most people; full control, no extra service | If the bridge keeps disconnecting on your server, or you prefer not to keep a WhatsApp session yourself |
 
 For both: the bot obeys only `WA_OWNER`, ignores everyone not allowed, and sends nothing to another person without
@@ -77,6 +77,28 @@ Full steps: [SETUP.md §A3](../SETUP.md#a3-whatsapp-your-number). In short:
 
 Switching back to the bridge later: stop `smart-study-wa-greenapi`, set `WA_TRANSPORT=bridge`, start the bridge.
 Only one connector may run at a time (both drain the same outbox).
+
+## Groups
+
+The rules are the same with both connectors. Groups are **off** until you turn them on, twice:
+
+1. `SSA_GROUPS=1` in `.env`, then restart the worker.
+2. Add the bot's number to the group, tag it and write "תפעיל כאן" ("turn on here"). "תכבה כאן" turns it off.
+
+From then on it acts only on **your own** message that tags it. You can also reply to someone's message, or to an image or
+a document, and tag the bot there: it then works on that message. Who wrote a message is decided by the sender's number,
+never by the group. Untagged messages, tags by anyone else, and forwarded, edited or old messages do nothing. The only
+others it can answer are people you let in yourself ("תענה לחברים כאן", see [FEATURES.md](FEATURES.md)).
+
+With Green API:
+
+- Its [notifications](https://green-api.com/en/docs/api/receiving/notifications-format/incoming-message/Webhook-IncomingMessageReceived/)
+  carry no list of the people tagged. The connector looks for `@<the bot's number or LID>` in the text instead, and gets
+  both ids from `getWaSettings`. So typing the bot's number after an `@` by hand counts as a tag too, from you only.
+- If your instance uses LID mode, your messages may arrive under a LID (`...@lid`) and not your number, and are then
+  ignored. Add the digits of that LID to `WA_ALLOWED` in `config/wa_greenapi.env` and in `.env`.
+- Group support was written from Green API's documentation and is covered by offline tests; it has not been tried against
+  a live instance yet.
 
 ## 3. Check it works
 

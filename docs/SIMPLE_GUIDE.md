@@ -22,7 +22,7 @@ the rest of the system is the same with both:
 |---|---|---|
 | In plain words | Your server connects to WhatsApp, like WhatsApp Web | An outside service connects for you |
 | Cost | Free | Paid, with a limited trial tier |
-| Groups | Yes | Not yet |
+| Groups | Yes, only when you tag it | Yes, only when you tag it |
 | Who can read the bot's messages | Only your server | Technically, Green API too |
 | Good if | You want it free and fully yours | You don't want to maintain a connection |
 
