@@ -3,7 +3,7 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.4] - 2026-12-29
 
 ### Added
 - **Groups over Green API**, by the bridge's rules: off until `SSA_GROUPS=1` and your "תפעיל כאן" in the group, then only
@@ -127,6 +127,7 @@ The first public release: a self-hosted personal assistant in WhatsApp, with Sma
 ### Fixed
 - A conversation eval depended on the wall clock (the catch-up digest case); it now holds items relative to now.
 
+[1.0.4]: ../../releases/tag/v1.0.4
 [1.0.2]: ../../releases/tag/v1.0.2
 [1.0.1]: ../../releases/tag/v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0
