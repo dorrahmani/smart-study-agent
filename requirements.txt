@@ -28,7 +28,7 @@ python-dotenv==1.2.2
 pandas==2.3.3
 
 # Document Generation
-markdown==3.10.2
+markdown==3.11.5
 weasyprint>=70.0  # Markdown -> PDF
 reportlab==4.5.1
 genanki==0.13.1  # Anki decks (study)
