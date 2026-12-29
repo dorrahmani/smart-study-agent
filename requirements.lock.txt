@@ -63,7 +63,7 @@ openai==2.37.0
 packaging==26.2
 pandas==2.3.3
 pdf2image==1.17.0
-pdfminer.six==20251230
+pdfminer.six==20260107
 pdfplumber==0.11.9
 pillow==13.0.0
 pip==26.2.1
