@@ -24,7 +24,7 @@ google-api-python-client==2.196.0
 
 # Data Processing
 pyyaml==6.0.3
-python-dotenv==1.2.2
+python-dotenv==1.2.5
 pandas==2.3.3
 
 # Document Generation
