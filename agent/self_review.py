@@ -209,8 +209,8 @@ def load_state(path: Path | None = None) -> dict:
     return st
 
 
-def save_state(st: dict, path: Path | None = None) -> None:
-    cut = (datetime.now() - timedelta(days=30)).isoformat()
+def save_state(st: dict, path: Path | None = None, now: datetime | None = None) -> None:
+    cut = ((now or datetime.now()) - timedelta(days=30)).isoformat()      # the run's own day, which a replay sets
     st['seen'] = {k: v for k, v in st['seen'].items() if v >= cut}
     st['digest']['recent'] = {k: v for k, v in st['digest']['recent'].items() if v >= cut}
     st['runs'] = st['runs'][-30:]
@@ -1121,13 +1121,13 @@ def send_digest(now: datetime | None = None, state_path: Path | None = None, sen
     held = [h for h in st.get('held') or [] if not h.get('told')]
     text = digest_text((p or {}).get('found') or [], fixed, now, [h['what'] for h in held])
     if not text:
-        save_state(st, state_path)
+        save_state(st, state_path, now)
         return ''
     if now.hour < 13 and not fixed:
         try:
             from agent import rhythm
             if rhythm.prefer_later(now, d=rhythm_data):
-                save_state(st, state_path)
+                save_state(st, state_path, now)
                 return ''
         except Exception:
             pass
@@ -1138,7 +1138,7 @@ def send_digest(now: datetime | None = None, state_path: Path | None = None, sen
     else:
         ok = send(text)
     if not ok:
-        save_state(st, state_path)
+        save_state(st, state_path, now)
         return ''
     dg['sent_day'] = today
     for f in (p or {}).get('found') or []:
@@ -1146,7 +1146,7 @@ def send_digest(now: datetime | None = None, state_path: Path | None = None, sen
     for h in held:
         h['told'] = True
     dg['pending'] = None
-    save_state(st, state_path)
+    save_state(st, state_path, now)
     return text
 
 
@@ -1188,7 +1188,7 @@ def run(now: datetime | None = None, since: datetime | None = None, paths: dict 
         rep['digest'] = digest_text(fresh, [], now)
     st['last_run'] = now.isoformat(timespec='seconds')
     st['runs'].append({k: rep[k] for k in ('ts', 'flagged', 'confirmed', 'critic', 'backlog_new', 'cases_new')})
-    save_state(st, state_path)
+    save_state(st, state_path, now)
     _write(report_path or DIR / f'{now:%Y-%m-%d}.json', rep)
     return rep
 

@@ -306,7 +306,7 @@ def test_digest_send_rules(tmp_path):
     st['digest']['pending'] = {'day': '2026-11-29', 'found': [
         {'check': 'night_reminder', 'severity': 'high', 'ts': '2026-11-26T09:52', 'he': '26/11 קבעתי תזכורת ל-00:00',
          'title': 't'}]}
-    sr.save_state(st, sp)
+    sr.save_state(st, sp, datetime(2026, 11, 29))
     sent = []
     cold = {'cold': ['6-8'], 'warm': ['6-9']}               # Sunday 08:xx cold, 09:00 warm
     kw = dict(jobs={}, deploy=lambda j: '')                # never the real jobs / deploy
@@ -329,7 +329,7 @@ def test_digest_reports_night_fixes_and_held_ones(tmp_path):
     sp = tmp_path / 's.json'
     st = sr.load_state(sp)
     st['jobs'] = ['sr11290230']
-    sr.save_state(st, sp)
+    sr.save_state(st, sp, datetime(2026, 11, 29))
     jobs = {'j1': {'kind': 'improve', 'run': 'sr11290230', 'status': 'ready', 'result': {'summary': 'תיקון: ברירת מחדל 09:00'}},
             'j2': {'kind': 'improve', 'run': 'sr11290230', 'status': 'ready', 'result': {'summary': 'תיקון: משהו ב-core'}},
             'j3': {'kind': 'improve', 'run': 'other', 'status': 'ready'}}

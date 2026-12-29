@@ -20,6 +20,8 @@ the project uses [Semantic Versioning](https://semver.org/).
 The from-scratch install was practiced in a clean Ubuntu, and what broke is fixed. RUNBOOK §3 says exactly what was tested.
 
 - Green API: a forwarded image, voice note or document marked only with `isForwarded` is now treated as forwarded.
+- The nightly self-review dropped old entries by today's date even when it reviewed another day, so two of its tests began
+  to fail 30 days after the date they use.
 - `requirements.txt` had no `google-genai` (the only LLM library) and no `streamlit`, and its `openai` pin crashed with the
   current `httpx`. It now follows the versions in `requirements.lock.txt`.
 - The services did not start on a new server: `setup_check.py --init` now creates `logs/` and `data/wa_*`, and
