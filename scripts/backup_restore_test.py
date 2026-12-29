@@ -56,7 +56,6 @@ OK, WARN, FAIL = 'OK', 'WARN', 'FAIL'
 DIR_BACKUPS = ['data/summaries', 'data/homework', 'data/assignments']
 FILE_BACKUPS = ['data/chat_history.json', 'data/vault_index.tfidf.json', 'config/sent_log.json', 'config/courses.yaml',
                 'config/professors.yaml', 'config/notebooklm_notebooks.json']
-EXPECTED_TOP = ['config', 'data', 'obsidian-vault', 'secrets.tar.gz.gpg']
 MIN_SECRETS_BYTES = 2000                 # 6 repo items + rclone.conf + the NotebookLM session: ~200 KB in practice
 
 
@@ -126,12 +125,13 @@ def ratio_status(got: int, want: int, what: str) -> tuple[str, str]:
     return (WARN if r >= 0.85 else FAIL), txt
 
 
-def gpg_packet_check(listing: str, recipient: str) -> tuple[str, str]:
-    """Judge `gpg --list-packets` output (structure only — nothing is decrypted). → (status, reason)."""
+def gpg_packet_check(listing: str, recipient: str, subkeys: set[str] = frozenset()) -> tuple[str, str]:
+    """Judge `gpg --list-packets` output (structure only — nothing is decrypted). → (status, reason).
+    subkeys: the recipient's own key ids: a modern key encrypts to its subkey, not to the fingerprint in .env."""
     keyids = re.findall(r'pubkey enc packet:.*?keyid ([0-9A-Fa-f]{16})', listing)
     if not keyids:
         return FAIL, 'אין חבילת מפתח ציבורי בקובץ — לא מוצפן למפתח שלנו'
-    if recipient[-16:].upper() not in {k.upper() for k in keyids}:
+    if not ({recipient[-16:].upper()} | set(subkeys)) & {k.upper() for k in keyids}:
         return FAIL, f'מוצפן למפתח אחר ({keyids[0][-8:]}) ולא למפתח הגיבוי שלנו — אי אפשר יהיה לפתוח'
     if not re.search(r'encrypted data packet|aead encrypted packet', listing):
         return FAIL, 'אין חבילת נתונים מוצפנת בקובץ'
@@ -141,6 +141,13 @@ def gpg_packet_check(listing: str, recipient: str) -> tuple[str, str]:
 
 
 # ── the checks ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def key_ids(recipient: str) -> set[str]:
+    """The key ids of the recipient's public key and its subkeys, from the local keyring."""
+    r = run(['gpg', '--batch', '--no-tty', '--with-colons', '--list-keys', recipient], timeout=60)
+    rows = [ln.split(':') for ln in (r.stdout if r is not None and r.returncode == 0 else '').splitlines()]
+    return {c[4].upper() for c in rows if c[0] in ('pub', 'sub') and len(c) > 4}
+
 
 def check_drive_latest() -> tuple[list[dict], str | None]:
     r = run(['rclone', 'lsjson', REMOTE, '--dirs-only', '--no-modtime'], timeout=120, retries=2)
@@ -165,15 +172,23 @@ def check_drive_latest() -> tuple[list[dict], str | None]:
     return out, latest
 
 
+def expected_top() -> list[str]:
+    """What backup_to_drive.sh must have written: only parts that exist here (the assistant alone has no courses.yaml,
+    no summaries and maybe no vault, and that is not a broken backup)."""
+    live = {p.split('/')[0] for p in DIR_BACKUPS + FILE_BACKUPS if (ROOT / p).exists()}
+    vd = _vault_dir()
+    return sorted(live) + (['obsidian-vault'] if vd is not None and vd.is_dir() else []) + ['secrets.tar.gz.gpg']
+
+
 def check_drive_complete(latest: str) -> dict:
     r = run(['rclone', 'lsf', f'{REMOTE}/{latest}', '--max-depth', '1'], timeout=120, retries=2)
     if r is None or r.returncode != 0:
         return chk('drive.complete', 'תוכן הגיבוי', FAIL, f'לא הצלחתי לרשום את {latest}')
     have = {x.strip().rstrip('/') for x in r.stdout.splitlines() if x.strip()}
-    missing = [t for t in EXPECTED_TOP if t not in have]
+    missing = [t for t in expected_top() if t not in have]
     if missing:
         return chk('drive.complete', 'תוכן הגיבוי', FAIL, f'חסר בגיבוי {latest}: ' + ', '.join(missing))
-    return chk('drive.complete', 'תוכן הגיבוי', OK, 'כל הרכיבים נמצאים (config, data, כספת, secrets מוצפן)')
+    return chk('drive.complete', 'תוכן הגיבוי', OK, 'כל הרכיבים נמצאים: ' + ', '.join(expected_top()))
 
 
 def restore_latest(latest: str, dest: Path) -> dict | None:
@@ -257,7 +272,7 @@ def check_secrets(restored: Path, prev_bytes: int | None) -> dict:
     if not GPG_RECIPIENT:
         return chk('secrets.gpg', 'כספת סודות מוצפנת', WARN, f'BACKUP_GPG_RECIPIENT לא מוגדר — הנמען לא נבדק. {note}',
                    decrypt_tested=False, bytes=size)
-    status, reason = gpg_packet_check(listing, GPG_RECIPIENT)
+    status, reason = gpg_packet_check(listing, GPG_RECIPIENT, key_ids(GPG_RECIPIENT))
     return chk('secrets.gpg', 'כספת סודות מוצפנת', status, f'{reason}. {note}', decrypt_tested=False, bytes=size)
 
 
@@ -314,6 +329,8 @@ def _vault_dir() -> Path | None:
 
 def check_vault_drive() -> dict:
     vd = _vault_dir()
+    if vd is None or not vd.is_dir():
+        return chk('vault.drive', 'הכספת ב-Drive', OK, 'אין כספת בשרת — לא רלוונטי')
     r = run(['rclone', 'lsjson', VAULT_REMOTE, '--recursive', '--files-only'], timeout=300, retries=2)
     if r is None or r.returncode != 0:
         return chk('vault.drive', 'הכספת ב-Drive', FAIL, f'לא הצלחתי לקרוא {VAULT_REMOTE}')
@@ -322,8 +339,6 @@ def check_vault_drive() -> dict:
     except ValueError:
         return chk('vault.drive', 'הכספת ב-Drive', FAIL, 'תשובת rclone לא תקינה')
     rn = sum(1 for i in items if i.get('Path', '').endswith('.md'))
-    if vd is None or not vd.is_dir():
-        return chk('vault.drive', 'הכספת ב-Drive', OK, f'{rn} הערות ב-Drive (אין כספת חיה להשוות)')
     ln = sum(1 for _ in vd.rglob('*.md'))
     status, txt = ratio_status(rn, ln, 'הערות ב-Drive מול חיות')
     newest = max((i.get('ModTime', '') for i in items), default='')
@@ -394,6 +409,10 @@ def alert_key(checks: list[dict], today=None) -> str:
 
 
 def main(argv: list[str]) -> int:
+    global GPG_RECIPIENT
+    if not GPG_RECIPIENT:                               # cron does not load .env
+        from dotenv import dotenv_values
+        GPG_RECIPIENT = (dotenv_values(ROOT / '.env').get('BACKUP_GPG_RECIPIENT') or '').replace(' ', '')
     dry = '--dry' in argv
     t0 = time.time()
     checks = run_all()

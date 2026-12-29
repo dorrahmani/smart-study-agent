@@ -6,6 +6,7 @@ No network, no real WhatsApp: every number and id here is invented.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ from whatsapp.providers.linked_device import LinkedDeviceProvider
 OWNER = '972500000011'
 TOKEN = 'tk-0000'
 STRANGER, PARTNER = '972500000099', '972500000052'
+BOT, BOT_LID, FRIEND = '972500000077', '88001122', '972500000063'
+GROUP, OTHER_GROUP = '120363-9@g.us', '120363-8@g.us'
 
 
 # ── the shared contract ─────────────────────────────────────────────────────
@@ -171,12 +174,16 @@ class FakeHttp:
 
     def post(self, url, json=None, data=None, files=None, timeout=None):
         self.calls.append(('POST', url, json, data, sorted(files) if files else None))
+        if 'downloadFile' in url:
+            return R(200, {'downloadUrl': 'https://dl.example.test/quoted'})
         return R(200, {'idMessage': 'GA1'})
 
     def get(self, url, params=None, timeout=None, stream=False):
         self.calls.append(('GET', url, params))
         if 'receiveNotification' in url:
             return R(200, self.queue.pop(0) if self.queue else None)
+        if 'getWaSettings' in url:
+            return R(200, {'phone': BOT, 'chatId': f'{BOT_LID}@lid'})
         if 'getStateInstance' in url:
             return R(200, {'stateInstance': 'authorized'})
         return R(200, content=b'OggS-fake-audio')
@@ -244,9 +251,12 @@ def test_green_empty_queue():
     assert not [c for c in http.calls if c[0] == 'DELETE']
 
 
-def test_green_ignores_strangers_groups_and_statuses_but_acks_them():
+def test_green_ignores_strangers_groups_and_statuses_but_acks_them(monkeypatch, tmp_path):
+    """Groups are off here (no gate file): even the owner's tag is deleted from the queue and ignored."""
+    from whatsapp import bridge
+    monkeypatch.setattr(bridge, 'GATE_FILE', tmp_path / 'none.json')
     http = FakeHttp([note(1, 'textMessage', sender=f'{STRANGER}@c.us', textMessageData={'textMessage': 'hi'}),
-                     note(2, 'textMessage', sender='120363-9@g.us', textMessageData={'textMessage': 'hi'}),
+                     gnote(2, f'@{BOT} תסכם'),
                      {'receiptId': 3, 'body': {'typeWebhook': 'outgoingMessageStatus'}}])
     p = ga(http)
     assert [p.receive(roles={OWNER: 'owner'}) for _ in range(3)] == [[], [], []]
@@ -296,6 +306,149 @@ def test_green_pair_secret_enrolls(tmp_path, monkeypatch):
     assert p.receive(roles=bridge.load_roles()) == []
     assert bridge.load_roles(tmp_path / 'allowed.json') == {'972500000052@s.whatsapp.net': 'owner'}
     assert any(c[0] == 'POST' and 'sendMessage' in c[1] for c in http.calls)     # the "you're enrolled" reply
+
+
+# ── Green API in groups: the bridge's rules ─────────────────────────────────
+
+def gnote(rid, text, sender=f'{OWNER}@c.us', chat=GROUP, age=0, **md):
+    """A group notification: the group in chatId, the person in sender (Green API's documented shape)."""
+    n = note(rid, md.pop('kind', 'textMessage'), **({} if md else {'textMessageData': {'textMessage': text}}), **md)
+    n['body'].update(timestamp=int(time.time()) - age, instanceData={'wid': f'{BOT}@c.us'},
+                     senderData={'chatId': chat, 'sender': sender, 'chatName': 'Group', 'senderName': 'Dana'})
+    return n
+
+
+def greply(rid, text, quoted, **k):
+    return gnote(rid, text, kind='quotedMessage', quotedMessage=quoted,
+                 extendedTextMessageData={'text': text, 'stanzaId': quoted['stanzaId']}, **k)
+
+
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    """SSA_GROUPS on and GROUP turned on, as agent/group_mode.py writes it."""
+    from whatsapp import bridge
+    f = tmp_path / 'group_gate.json'
+    monkeypatch.setattr(bridge, 'GATE_FILE', f)
+    monkeypatch.setattr(bridge, 'ALLOWED_FILE', tmp_path / 'allowed.json')
+    monkeypatch.setenv('WA_ALLOWED', OWNER)
+    monkeypatch.delenv('WA_BOT_NUMBER', raising=False)
+
+    def write(**k):
+        f.write_text(json.dumps({'on': True, 'groups': [GROUP], **k}), encoding='utf-8')
+    write()
+    return write
+
+
+def pull(tmp_path, *notes):
+    """Every notification through receive() → (messages, http); each one must have been deleted from the queue."""
+    http = FakeHttp(notes)
+    p = ga(http, tmp_path)
+    out = [m for _ in notes for m in p.receive(roles={OWNER: 'owner', PARTNER: 'partner'})]
+    assert len([c for c in http.calls if c[0] == 'DELETE']) == len(notes)
+    return out, http
+
+
+def test_green_group_owner_tag_reaches_the_agent(gate, tmp_path):
+    from whatsapp import worker
+    (m,), _ = pull(tmp_path, gnote(1, f'@{BOT} מה מחכה לי?'))
+    assert m == {'bridge': True, 'via': 'green_api', 'id': 'M1', 'chat': GROUP, 'group': True, 'role': 'owner',
+                 'from': OWNER, 'sender': [OWNER], 'type': 'text', 'text': 'מה מחכה לי?', 'reply_to': '',
+                 'context': '', 'targets': []}
+    assert worker.trusted_role(m) == 'owner'
+    m['from'], m['sender'] = STRANGER, [STRANGER]              # the worker checks the person again, not the group
+    assert worker.trusted_role(m) == 'contact'
+    (m,), _ = pull(tmp_path, gnote(2, f'@{BOT_LID} שלום'))     # WhatsApp may write the bot's LID in the tag
+    assert m['text'] == 'שלום'
+
+
+def test_green_group_untagged_is_ignored_and_kept_only_as_context(gate, tmp_path):
+    out, _ = pull(tmp_path, gnote(1, 'סתם הודעה'), gnote(2, f'@{STRANGER} ראית?'), gnote(3, 'בוט, מה קורה?'),
+                  gnote(4, 'נפגשים בשש', sender=f'{FRIEND}@c.us'))
+    assert out == []
+    (m,), _ = pull(tmp_path, gnote(5, 'נפגשים בשש', sender=f'{FRIEND}@c.us'), gnote(6, f'@{BOT} תסכם'))
+    assert m['id'] == 'M6' and 'Dana: נפגשים בשש' in m['context']
+
+
+def test_green_group_unknown_sender_is_ignored(gate, tmp_path, monkeypatch):
+    """A tag from anyone but the owner does nothing, and nobody is enrolled from a group."""
+    from whatsapp import bridge
+    monkeypatch.setenv('WA_PAIR_SECRET', 'pair-me-0000')
+    no_sender, as_group = gnote(4, f'@{BOT} היי', sender=''), gnote(5, f'@{BOT} היי', sender=GROUP)
+    out, http = pull(tmp_path, gnote(1, f'@{BOT} תסכם', sender=f'{STRANGER}@c.us'),
+                     gnote(2, f'@{BOT} תסכם', sender=f'{PARTNER}@c.us'),
+                     gnote(3, 'pair-me-0000', sender=f'{STRANGER}@c.us'), no_sender, as_group,
+                     gnote(6, f'@{BOT} היי', sender=f'{BOT}@c.us'))
+    assert out == [] and not [c for c in http.calls if c[0] == 'POST']
+    assert not bridge.ALLOWED_FILE.exists()
+    roles = {OWNER: 'owner', GROUP: 'owner'}                   # even an allowlisted group id gives its members nothing
+    assert parse(gnote(7, f'@{BOT} תסכם', sender=f'{STRANGER}@c.us')['body'], roles, ga(FakeHttp())) is None
+
+
+def test_green_group_off_forwarded_edited_or_old_is_ignored(gate, tmp_path):
+    fw = gnote(1, '', kind='extendedTextMessage', extendedTextMessageData={'text': f'@{BOT} תסכם', 'isForwarded': True})
+    ed = gnote(2, '', kind='editedMessage', editedMessageData={'textMessage': f'@{BOT} תסכם', 'stanzaId': 'S1'})
+    fw_file = gnote(3, '', kind='imageMessage', fileMessageData={'caption': f'@{BOT} מה זה', 'isForwarded': True})
+    out, _ = pull(tmp_path, fw, ed, fw_file, gnote(4, f'@{BOT} תסכם', age=3600), gnote(5, f'@{BOT} תסכם', chat=OTHER_GROUP))
+    assert out == []
+    (m,), _ = pull(tmp_path, gnote(6, f'@{BOT} תפעיל כאן', chat=OTHER_GROUP))     # the one request that turns a group on
+    assert m['text'] == 'תפעיל כאן' and m['chat'] == OTHER_GROUP
+    gate(on=False)
+    assert pull(tmp_path, gnote(7, f'@{BOT} תסכם'))[0] == []
+
+
+def test_green_group_quoted_reply(gate, tmp_path):
+    theirs = {'stanzaId': 'S1', 'participant': f'{FRIEND}@c.us', 'typeMessage': 'textMessage', 'textMessage': 'טקסט'}
+    (m,), _ = pull(tmp_path, greply(1, f'@{BOT} מה דעתך?', theirs))
+    assert (m['type'], m['text'], m['reply_to'], m['targets']) == ('text', 'מה דעתך?', 'S1', [FRIEND])
+    mine = {**theirs, 'participant': f'{BOT}@c.us'}
+    assert pull(tmp_path, greply(2, 'ומה עוד?', mine))[0] == []                   # a reply to the bot is not a tag
+    assert pull(tmp_path, greply(3, f'@{BOT} כן', mine, sender=f'{STRANGER}@c.us'))[0] == []
+
+
+def test_green_group_reply_to_a_file_reads_that_file(gate, tmp_path):
+    q = {'stanzaId': 'S5', 'participant': f'{FRIEND}@c.us', 'typeMessage': 'imageMessage', 'downloadUrl': ''}
+    (m,), http = pull(tmp_path, greply(1, f'@{BOT} מה כתוב כאן?', q))
+    assert m['type'] == 'image' and m['text'] == 'מה כתוב כאן?' and Path(m['media']).parent == tmp_path
+    assert [c[2] for c in http.calls if 'downloadFile' in c[1]] == [{'chatId': GROUP, 'idMessage': 'S5'}]
+    (m,), http = pull(tmp_path, greply(2, f'@{BOT} מה הוא אמר?', {**q, 'typeMessage': 'audioMessage'}))
+    assert m['type'] == 'text' and 'media' not in m                               # a friend's voice never becomes a command
+
+
+def test_green_group_friend_and_debate(gate, tmp_path):
+    """The two people the owner can let in are known by their sender id; the answer can quote the friend's message."""
+    gate(friends={GROUP: {'on': True, 'allow': [FRIEND]}})
+    out, _ = pull(tmp_path, gnote(1, 'איך מקימים?', sender=f'{FRIEND}@c.us'), gnote(2, 'איך מקימים?', sender=f'{STRANGER}@c.us'))
+    (m,) = out
+    assert m['role'] == 'group_friend' and m['participant'] == f'{FRIEND}@s.whatsapp.net' and m['sender'] == [FRIEND]
+    assert not m['tagged'] and not m['reply_to_bot']
+    q = {'stanzaId': 'S1', 'participant': f'{BOT}@c.us', 'typeMessage': 'textMessage'}
+    assert pull(tmp_path, greply(3, 'ואז?', q, sender=f'{FRIEND}@c.us'))[0][0]['reply_to_bot']
+    gate(sessions={GROUP: {'target': [FRIEND], 'until': time.time() + 600}})
+    (m,), _ = pull(tmp_path, gnote(4, 'לא נכון', sender=f'{FRIEND}@c.us'))
+    assert m['role'] == 'group_member' and m['debate'] and m['text'] == 'לא נכון'
+
+
+def test_green_network_errors_never_carry_the_token(tmp_path, caplog):
+    """A requests error quotes the URL, and the URL holds the token: not in the log, a receipt or the error itself."""
+    class Down:
+        def _fail(self, url, **_):
+            raise OSError(f'Max retries exceeded with url: {url}')
+        get = post = delete = _fail
+    p = ga(Down(), tmp_path)
+    assert p.status() == 'unknown' and p.own_ids() == set() and p.file_url(GROUP, 'S1') == ''
+    f = tmp_path / 'a.pdf'
+    f.write_bytes(b'x')
+    receipts = [base.deliver(p, {'to': OWNER, 'text': 'hi'}),
+                base.deliver(p, {'to': OWNER, 'kind': 'image', 'path': str(f)})]
+    errors = []
+    for call in (p.receive, lambda: p.ack(1)):
+        with pytest.raises(RuntimeError) as e:
+            call()
+        errors.append(repr(e.getrepr(style='long')) + str(e.value))
+        assert e.value.__context__ is None
+    assert not any(r['ok'] for r in receipts)
+    assert p.download(f'https://dl.example.test/{TOKEN}', 'M1', 'a.jpg') == ''
+    assert TOKEN not in caplog.text + json.dumps(receipts) + ''.join(errors)
 
 
 def test_green_status_feeds_the_link_watch(tmp_path):

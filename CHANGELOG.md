@@ -3,6 +3,37 @@
 All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.4] - 2026-12-29
+
+### Added
+- **Groups over Green API**, by the bridge's rules: off until `SSA_GROUPS=1` and your "תפעיל כאן" in the group, then only
+  your own message that tags the bot. Replies to a message, an image or a document work too. Green API lists no mentions,
+  so the tag is read from the text and compared with the bot's own number and LID. Tested offline only, not against a
+  live instance. See [WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md#groups).
+
+### Security
+- Green API: when the network failed, the error in the log and in the send receipt held the request's address, and with it
+  the instance token. Now only the kind of error is written. If you ran the Green API connector before this version, issue
+  a new instance token in their console.
+
+### Fixed
+The from-scratch install was practiced in a clean Ubuntu, and what broke is fixed. RUNBOOK §3 says exactly what was tested.
+
+- Green API: a forwarded image, voice note or document marked only with `isForwarded` is now treated as forwarded.
+- The nightly self-review dropped old entries by today's date even when it reviewed another day, so two of its tests began
+  to fail 30 days after the date they use.
+- `requirements.txt` had no `google-genai` (the only LLM library) and no `streamlit`, and its `openai` pin crashed with the
+  current `httpx`. It now follows the versions in `requirements.lock.txt`.
+- The services did not start on a new server: `setup_check.py --init` now creates `logs/` and `data/wa_*`, and
+  `setup_check.py` checks `config/wa_bridge.env` (without `WA_ALLOWED` there, the bridge ignores its owner).
+- `setup_check.py` says so when it runs outside the project's venv, instead of asking to install packages again.
+- `backup_to_drive.sh` never read `BACKUP_GPG_RECIPIENT` from `.env`, so the encrypted backup failed from cron. It also
+  backs up `config/wa_greenapi.env` now.
+- `backup_restore_test.py` no longer fails on an install without studies or a vault, or with a key that encrypts to a subkey.
+- `scripts/dr/from_pc.sh` works in a clone whose branch is `main`.
+- Docs: the venv is activated before `python`, the folder is `smart_study_agent` everywhere, `libmagic1` for the bridge, and
+  RUNBOOK §3 installs the deploy gate after the venv it needs (before, the first push was always rejected).
+
 ## [1.0.3] - 2026-12-28
 
 ### Added
@@ -98,6 +129,7 @@ The first public release: a self-hosted personal assistant in WhatsApp, with Sma
 ### Fixed
 - A conversation eval depended on the wall clock (the catch-up digest case); it now holds items relative to now.
 
+[1.0.4]: ../../releases/tag/v1.0.4
 [1.0.2]: ../../releases/tag/v1.0.2
 [1.0.1]: ../../releases/tag/v1.0.1
 [1.0.0]: ../../releases/tag/v1.0.0

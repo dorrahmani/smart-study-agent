@@ -64,11 +64,14 @@ something beyond the free limits.
 
 ```bash
 sudo apt update && sudo apt -y upgrade
-sudo apt -y install git python3.12 python3.12-venv ffmpeg fail2ban unattended-upgrades
-# Ubuntu 22.04 has no python3.12 package: sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt update first
+# Ubuntu 22.04 only (it has no python3.12 package):
+#   sudo apt -y install software-properties-common && sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt update
+sudo apt -y install git python3.12 python3.12-venv ffmpeg libmagic1 fail2ban unattended-upgrades
 sudo timedatectl set-timezone Asia/Jerusalem      # or your own time zone; the bot's times follow it
 sudo dpkg-reconfigure -plow unattended-upgrades   # automatic security updates
 ```
+
+**The two steps below use files from the repo: do them from its folder, after the clone in §5.**
 
 A small swap file keeps a 1-2 GB VPS from running out of memory (not needed with 12 GB+):
 `bash scripts/setup_swap.sh`.
@@ -76,10 +79,13 @@ A small swap file keeps a 1-2 GB VPS from running out of memory (not needed with
 **SSH hardening** (recommended; keep a second SSH session open while you test, so you cannot lock yourself out):
 
 ```bash
-sudo cp deploy/ssh/00-hardening.conf /etc/ssh/sshd_config.d/   # keys only, no root login
+sudo cp deploy/ssh/00-hardening.conf /etc/ssh/sshd_config.d/   # keys only, no root login, only the user `ubuntu`
+sudo sshd -t                                                   # must print nothing
 sudo cp deploy/fail2ban/sshd-local.conf /etc/fail2ban/jail.d/
 sudo systemctl restart ssh fail2ban
 ```
+
+If your user is not `ubuntu`, change `AllowUsers` in that file first, or you lock yourself out.
 
 On Oracle images the host firewall (iptables) already allows only SSH; on other VPSs `sudo ufw allow OpenSSH && sudo
 ufw enable` gives the same.
@@ -89,7 +95,8 @@ ufw enable` gives the same.
 ```bash
 cd ~ && git clone <your fork or this repo URL> smart_study_agent && cd smart_study_agent
 python3.12 -m venv venv && venv/bin/pip install -r requirements.lock.txt
-venv/bin/python scripts/setup_check.py --init     # creates .env; then: nano .env && chmod 600 .env
+venv/bin/python scripts/setup_check.py --init     # creates .env, logs/ and data/wa_*
+nano .env && chmod 600 .env
 ```
 
 The systemd units in `deploy/systemd/` assume the user `ubuntu` and the folder `~/smart_study_agent`. If yours

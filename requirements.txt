@@ -1,39 +1,44 @@
 # Web Scraping & Automation
-playwright==1.40.0
+playwright==1.59.0
 selenium==4.16.0
-beautifulsoup4==4.12.2
+beautifulsoup4==4.14.3
 requests==2.34.2
 
 # PDF Processing
 pypdf>=7.2  # replaces PyPDF2 (unmaintained; PYSEC-2026-1835)
-pdfplumber==0.10.3
+pdfplumber==0.11.9
 pymupdf==1.26.7  # 29/11 audit: 1.26.5 had PYSEC-2026-3001 (untrusted PDFs).
 # fitz: page count + OCR of scanned PDFs (summarizer, homework checker) — was never installed on the VM (23/10)
-pdf2image==1.16.3
+pdf2image==1.17.0
 pillow>=13.0.0  # 30/11 audit: 12.x had 43 CVEs in image decoders (fixed in 13.0.0)
 
-# AI & NLP
-openai==1.6.1  # fallback option
+# AI
+google-genai==2.3.0  # Gemini, the only LLM
+openai==2.37.0  # audio transcription only (optional); 1.6.1 crashes with the httpx that google-genai needs
 
 # Email
-google-auth==2.25.2
-google-auth-oauthlib==1.2.0
-google-auth-httplib2==0.2.0
-google-api-python-client==2.111.0
+google-auth==2.53.0  # google-genai needs a recent one
+google-auth-oauthlib==1.4.0
+google-auth-httplib2==0.4.0
+google-api-python-client==2.196.0
 
 # Data Processing
-pyyaml==6.0.1
+pyyaml==6.0.3
 python-dotenv==1.2.2
-pandas==2.1.4
+pandas==2.3.3
 
 # Document Generation
 markdown==3.10.2
 weasyprint>=70.0  # Markdown -> PDF
-reportlab==4.0.7
+reportlab==4.5.1
+genanki==0.13.1  # Anki decks (study)
+
+# Dashboard
+streamlit==1.66.1
 
 # Utils
 tqdm==4.67.3
-python-dateutil==2.8.2
+python-dateutil==2.9.0.post0
 
 # accurate Asia/Jerusalem DST for schedule matching (panopto_collector._to_israel_local)
 tzdata

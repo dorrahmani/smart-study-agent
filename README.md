@@ -74,10 +74,11 @@ University) tracks every assignment, quiz, grade and lecture recording.
 Prefer to do it yourself? Path **A**, the assistant only, takes about an hour once you have the prerequisites above.
 
 ```bash
-git clone <your fork or this repo URL> smart-study-agent && cd smart-study-agent
-python3.12 -m venv venv && venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip
+git clone <your fork or this repo URL> smart_study_agent && cd smart_study_agent
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate (again in every new terminal)
+pip install -r requirements.txt
 python scripts/setup_check.py --init       # creates .env from the template (assistant only: SSA_STUDY=0)
-#  → put GEMINI_API_KEY in .env, then:
+#  → fill in .env (GEMINI_API_KEY, WA_OWNER, WA_BOT_NUMBER), then:
 python scripts/setup_check.py              # tells you exactly what is still missing on your path
 PYTHONIOENCODING=utf-8 python -m tests.test_assistant_only   # the assistant-only checks, offline
 ```
@@ -224,7 +225,8 @@ A hard monthly cap (default $50, configurable per month in `config/budget_caps.j
 | **B** | **+ Smart Study** (optional, also later) | University login, `config/courses.yaml`, Moodle and Panopto, email, NotebookLM |
 
 ```bash
-python -m venv venv && venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip
+python3.12 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate (again in every new terminal)
+pip install -r requirements.txt
 python scripts/setup_check.py --init       # .env from the template (SSA_STUDY=0)
 python scripts/setup_check.py              # what is still missing on your path
 python scripts/install_git_hooks.py        # every push runs the leak scan first
