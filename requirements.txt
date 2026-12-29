@@ -37,7 +37,7 @@ genanki==0.13.1  # Anki decks (study)
 streamlit==1.66.1
 
 # Utils
-tqdm==4.67.3
+tqdm==4.70.2
 python-dateutil==2.9.0.post0
 
 # accurate Asia/Jerusalem DST for schedule matching (panopto_collector._to_israel_local)
