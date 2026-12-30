@@ -70,7 +70,7 @@ pip==26.2.1
 playwright==1.59.0
 proto-plus==1.28.0
 protobuf==5.29.6
-pyarrow==24.0.0
+pyarrow==26.0.1
 pyasn1==0.6.5
 pyasn1_modules==0.4.2
 pycparser==3.0
